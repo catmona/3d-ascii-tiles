@@ -1,3 +1,141 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Everything is monospace — it's a world made of characters. */
+:root {
+    color-scheme: dark;
+    font-family: 'DejaVu Sans Mono', Menlo, Consolas, 'Courier New', monospace;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+#layer-game {
+    touch-action: none;
+}
+
+input {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+@layer components {
+    /* Terminal-style panel: black glass, thin phosphor-green frame. */
+    .panel {
+        @apply bg-black/75 text-white shadow-lg ring-1 ring-lime-400/25 backdrop-blur-[2px];
+    }
+    .panel-title {
+        @apply border-b border-lime-400/20 px-2 py-0.5 text-[11px] uppercase tracking-widest text-lime-300/80;
+    }
+    .dpad-btn {
+        @apply bg-black/55 text-lime-200 ring-1 ring-lime-400/35 active:bg-lime-400/25;
+        touch-action: none;
+    }
+    .action-btn {
+        @apply pointer-events-auto flex h-16 w-16 flex-col items-center justify-center bg-black/60 text-[10px] text-white/80 ring-1 ring-lime-400/35 active:bg-lime-400/25;
+        touch-action: manipulation;
+    }
+}
+
+.chat-scroll::-webkit-scrollbar {
+    width: 4px;
+}
+.chat-scroll::-webkit-scrollbar-thumb {
+    background: rgba(124, 252, 0, 0.3);
+}
+
+.logo {
+    text-shadow: 0 0 12px rgba(124, 252, 0, 0.45);
+}
+
+.blink {
+    animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+/* ── name tags / health bars / chat bubbles (ui/Nameplates.ts) ── */
+.nameplate {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+    will-change: transform;
+    font-size: 11px;
+    line-height: 1;
+    font-weight: 700;
+    text-shadow:
+        0 1px 2px #000,
+        0 0 3px #000;
+}
+.np-hp {
+    width: 26px;
+    height: 3px;
+    background: rgba(0, 0, 0, 0.8);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.np-hp > i {
+    display: block;
+    height: 100%;
+}
+.np-bubble {
+    max-width: 200px;
+    white-space: normal;
+    text-align: center;
+    padding: 3px 6px;
+    margin-bottom: 2px;
+    background: rgba(0, 0, 0, 0.85);
+    color: #e8ffe0;
+    border: 1px solid rgba(124, 252, 0, 0.5);
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 1.25;
+}
+
+/* ── screen effects ── */
+.hurt {
+    box-shadow: inset 0 0 120px 24px rgba(200, 20, 30, 0.55);
+    animation: fade 450ms ease-out forwards;
+}
+.dead {
+    background: radial-gradient(ellipse at center, rgba(60, 0, 0, 0.3), rgba(20, 0, 0, 0.85));
+    animation: fade 2600ms ease-in forwards;
+}
+@keyframes fade {
+    0% {
+        opacity: 1;
+    }
+    70% {
+        opacity: 0.9;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+.toast {
+    animation: pop 160ms ease-out;
+}
+@keyframes pop {
+    from {
+        transform: translateY(-6px);
+        opacity: 0;
+    }
+}

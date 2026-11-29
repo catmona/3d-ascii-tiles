@@ -55,8 +55,8 @@ export class Transform {
     public rotate(dRotation: number, dPitch: number) {
         this.rotation += dRotation
 
-        // Clamp pitch to prevent flipping
-        this.pitch = Math.max(0, Math.min(Math.PI / 2, this.pitch - dPitch))
+        // Clamp pitch to prevent flipping (and keep a little tilt so the map never collapses to a line)
+        this.pitch = Math.max(0.35, Math.min(Math.PI / 2 - 0.02, this.pitch - dPitch))
 
         this.UpdateDirectionVectors()
     }

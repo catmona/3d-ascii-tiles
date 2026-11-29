@@ -1,0 +1,106 @@
+# Build, test and publish 3D ASCII Tiles.
+#
+#   every push / PR      → typecheck, unit tests, client build, server module build
+#   push (main, claude/*) → publish the server module to SpacetimeDB Maincloud
+#                          → build the client against Maincloud and deploy it to GitHub Pages
+#
+# One-time setup (see README → "Going live"):
+#   1. Repo secret  SPACETIME_TOKEN  — from `spacetime login` then `spacetime login show --token`
+#   2. Settings → Pages → Source: "Deploy from a branch", Branch: gh-pages / (root)
+#   Optional repo variable STDB_MODULE to pick the Maincloud database name.
+name: build & deploy
+
+on:
+    push:
+        branches: [main, 'claude/**']
+    pull_request:
+    workflow_dispatch:
+        inputs:
+            reset_world:
+                description: 'Wipe all server data (players, monsters, chat) and start a fresh world'
+                type: boolean
+                default: false
+
+concurrency:
+    group: deploy-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    SPACETIME_VERSION: '1.3.0'
+    STDB_MODULE: ${{ vars.STDB_MODULE || format('{0}-ascii-tiles', github.repository_owner) }}
+    STDB_URI: wss://maincloud.spacetimedb.com
+
+jobs:
+    client:
+        name: client · typecheck, test, build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+            - run: bun install --frozen-lockfile
+            - run: bun run typecheck
+            - run: bun test tests
+            - run: bunx --bun vite build
+
+    server:
+        name: server · build module${{ github.event_name == 'push' && ' & publish' || '' }}
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-dotnet@v4
+              with:
+                  dotnet-version: '8.0.x'
+            - name: Install the .NET WASI workload
+              run: dotnet workload install wasi-experimental
+            - name: Install the SpacetimeDB CLI
+              run: |
+                  mkdir -p "$HOME/spacetime"
+                  curl -sSfL "https://github.com/clockworklabs/SpacetimeDB/releases/download/v${SPACETIME_VERSION}/spacetime-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C "$HOME/spacetime"
+                  ln -sf "$HOME/spacetime/spacetimedb-cli" "$HOME/spacetime/spacetime"
+                  echo "$HOME/spacetime" >> "$GITHUB_PATH"
+            - name: Build the module
+              run: spacetime build --project-path server
+            - name: Publish to Maincloud
+              if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+              env:
+                  SPACETIME_TOKEN: ${{ secrets.SPACETIME_TOKEN }}
+              run: |
+                  if [ -z "$SPACETIME_TOKEN" ]; then
+                    echo "::warning title=Server not published::Add a SPACETIME_TOKEN repository secret to publish the server to Maincloud (see README → Going live)."
+                    exit 0
+                  fi
+                  spacetime login --token "$SPACETIME_TOKEN"
+                  flags="-y"
+                  if [ "${{ inputs.reset_world }}" = "true" ]; then flags="$flags --delete-data"; fi
+                  spacetime publish --server maincloud --project-path server $flags "$STDB_MODULE"
+                  echo "### 🟢 server live: \`$STDB_MODULE\` on Maincloud" >> "$GITHUB_STEP_SUMMARY"
+
+    web:
+        name: web · deploy to GitHub Pages
+        needs: [client, server]
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+            - run: bun install --frozen-lockfile
+            - name: Build for the live server
+              env:
+                  VITE_STDB_URI: ${{ env.STDB_URI }}
+                  VITE_STDB_MODULE: ${{ env.STDB_MODULE }}
+                  VITE_BASE: /${{ github.event.repository.name }}/
+              run: bunx --bun vite build
+            - name: Publish to the gh-pages branch
+              uses: peaceiris/actions-gh-pages@v4
+              with:
+                  github_token: ${{ secrets.GITHUB_TOKEN }}
+                  publish_dir: ./dist
+                  force_orphan: true
+                  commit_message: 'deploy ${{ github.sha }}'
+            - name: Summary
+              run: |
+                  url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+                  echo "### 🎮 play: $url" >> "$GITHUB_STEP_SUMMARY"
+                  echo "server: \`$STDB_MODULE\` @ $STDB_URI" >> "$GITHUB_STEP_SUMMARY"

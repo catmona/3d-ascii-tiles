@@ -22,14 +22,20 @@ export class EntityManager {
 
     public RemoveEntity(entityId: number): void {
         const entity = this.entities.get(entityId)
-        if (!entity) {
-            throw new Error(`Entity with ID ${entityId} does not exist.`)
-        }
+        if (!entity) return
 
         this.entities.delete(entityId)
         for (const system of entity.systems) {
             this.systems[system].delete(entityId)
         }
+    }
+
+    public Get(entityId: number): Entity | undefined {
+        return this.entities.get(entityId)
+    }
+
+    public All(): IterableIterator<Entity> {
+        return this.entities.values()
     }
 
     public UpdateAll(deltaTime: number): void {

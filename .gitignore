@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# SpacetimeDB / .NET build output
+server/bin
+server/obj
+server/data
