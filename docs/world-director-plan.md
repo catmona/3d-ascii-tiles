@@ -2,6 +2,8 @@
 
 This is the design plan for Wanderers' "world director", the system that keeps the shared world changing for everyone. It builds on [ai-director-research.md](ai-director-research.md), the first research pass, and does not repeat it. Nothing here is built yet.
 
+**Setting:** [metal-gods-adaptation.md](metal-gods-adaptation.md) proposes the story this director serves: androids, a hostile nature, and the AI Frigg as the herald.
+
 **Status:** the plan was revised the same day after a hostile review (three reviewers, checked against the `multiplayer` code). The owner accepted the recommendations and settled the open forks; section 13 records each decision.
 
 **The constraint everything follows:** Wanderers is an MMO, not a survival game. There are no hordes, no waves and no stress pacing. The director never adds monsters to raise tension. Instead it changes **who lives where**, **what is happening** in the world and **what the world remembers**.
