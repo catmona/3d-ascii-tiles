@@ -46,7 +46,14 @@ const WILLOW: Ramp = ['#26482e', '#3a663e', '#548650', '#76a66a', '#9cc488']
 const CYPRESS: Ramp = ['#06150f', '#0a2018', '#102c22', '#173a2c', '#204a38']
 const NEEDLES: Ramp = ['#0a3328', '#104536', '#1a6050', '#247a66', '#389680']
 const SNOWY: Ramp = ['#7a8e96', '#9eb0b8', '#c4d2d8', '#e2eaee', '#f8fcff']
-const GLOOM: Ramp = ['#0c0610', '#170c20', '#24122e', '#3a1638', '#5a1c3c']
+// Bruised crimson most of all, then ashen violet and a sickly moss-black, so the
+// haunted canopy isn't one solid colour
+const GLOOMS: Ramp[] = [
+    ['#0c0610', '#170c20', '#24122e', '#3a1638', '#5a1c3c'],
+    ['#0c0610', '#170c20', '#24122e', '#3a1638', '#5a1c3c'],
+    ['#0e0c14', '#1c1826', '#2c2638', '#433a52', '#5e5470'],
+    ['#080e0c', '#101c18', '#1a2a22', '#2a3c2e', '#41523c'],
+]
 // Soft but not washed out: even the sunlit leaves keep their colour
 const PASTELS: Ramp[] = [
     ['#5a2a52', '#8a3c7a', '#b8569e', '#d874b8', '#e890cc'], // pink
@@ -392,9 +399,10 @@ export function gloomTree(random: Random): Prop[] {
         ...blob(random, {
             lift: 3.1 * s,
             radius: 1.55 * s,
-            count: 12,
+            // Some crowns are thinning, and let the ground show through
+            count: random() < 0.35 ? 8 : 12,
             chars: ['♠', '♠', '♣'],
-            ramp: GLOOM,
+            ramp: pick(random, GLOOMS),
             size: 1.2 * s,
         }),
     ]
