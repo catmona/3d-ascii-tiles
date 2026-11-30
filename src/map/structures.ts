@@ -12,7 +12,7 @@ export interface World {
     pick<T>(options: T[]): T
 }
 
-const STONE = ['#d8d0c0', '#c4bba8', '#e6dfd0']
+const STONE = ['#aaa293', '#968f81', '#b9b1a2']
 const GRAVESTONE = ['#8a8494', '#767080', '#9a94a4']
 const WINDOW = '#ffc864'
 // Roof tiles from shadow to sunlit

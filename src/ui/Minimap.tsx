@@ -3,7 +3,17 @@ import { renderer } from '../render/Renderer'
 import { server } from '../net/Server'
 import { game } from '../core/Game'
 import { hexToRgb } from '../utils/Math'
+import { Plant, Region } from '../map/Tile'
 import { useSignal } from './useSignal'
+
+// The ground between glyphs by day (the sky's backdrop, see Sky.ts)
+const GROUND = [0.17, 0.21, 0.15]
+// rgb and how strongly each realm colours its ground on the map
+const REALM_TINTS: Partial<Record<Region, number[]>> = {
+    [Region.Haunted]: [0.34, 0.1, 0.36, 0.65],
+    [Region.Fairy]: [0.78, 0.5, 0.9, 0.5],
+}
+const TREES = new Set([Plant.Broadleaf, Plant.Pine, Plant.Dead, Plant.Gloom, Plant.Fairy, Plant.Oak, Plant.Birch, Plant.Willow, Plant.Poplar])
 
 export default function Minimap() {
     const big = useSignal(game.map)
@@ -32,8 +42,25 @@ export default function Minimap() {
                 for (let y = 0; y < map.mapHeight; y++) {
                     for (let x = 0; x < map.mapWidth; x++) {
                         const tile = map.map[y][x]
-                        const [r, g, b] = hexToRgb(tile.color)
-                        const lift = 0.55 + tile.height * 0.15
+                        // The ground glyph's colour, sunk toward the world's own dark
+                        // ground and tinted by its realm, so the map looks like the
+                        // place rather than a neon field
+                        let [r, g, b] = hexToRgb(tile.color)
+                        const tint = REALM_TINTS[tile.region]
+                        const sink = tile.liquid ? 0.25 : 0.45
+                        r = r * (1 - sink) + GROUND[0] * sink
+                        g = g * (1 - sink) + GROUND[1] * sink
+                        b = b * (1 - sink) + GROUND[2] * sink
+                        if (tint) {
+                            r = r * (1 - tint[3]) + tint[0] * tint[3]
+                            g = g * (1 - tint[3]) + tint[1] * tint[3]
+                            b = b * (1 - tint[3]) + tint[2] * tint[3]
+                        }
+                        // Woods read darker, and slopes facing the north-west light
+                        // brighter, for a hint of relief
+                        const wood = TREES.has(tile.plant) ? 0.68 : 1
+                        const relief = 1 + (tile.gx + tile.gy) * 0.9
+                        const lift = (0.8 + tile.height * 0.08) * wood * Math.max(0.6, Math.min(1.4, relief))
                         const i = (y * map.mapWidth + x) * 4
                         img.data[i] = r * 255 * lift
                         img.data[i + 1] = g * 255 * lift

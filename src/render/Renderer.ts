@@ -58,6 +58,8 @@ const ENTITY_REACH = 120 // tiles from the camera focus; farther ones are lost i
 const RIPPLE = 1
 const GLOW = 2
 const BLINK = 3 // glows, but keeps closing
+const OUTLINE = '#08090e' // drawn a little behind each creature
+const OUTLINE_BACK = 0.12 // tiles further from the eye
 
 // Every tile with loose detail (grass, gravel, foam...) gets up to this many small
 // glyphs. They're generated on the GPU from the tile and a blade number, so the
@@ -1515,13 +1517,28 @@ export class Renderer {
             const f = e.flash
             const color = toHex(r + (1 - r) * f, g + (1 - g) * f, b + (1 - b) * f)
             const z = this.standZ(p.x, p.y, size, e.lift)
+            // A dark copy just behind outlines every creature against the busy
+            // ground, and players carry their own light so friends read at a glance
+            if (out.count + 2 > MAX_SPRITES) return
+            const [fx, fy, fz] = this.frame.forward
+            this.pushGlyph(
+                out,
+                p.x + ox + fx * OUTLINE_BACK,
+                p.y + oy + fy * OUTLINE_BACK,
+                z + fz * OUTLINE_BACK,
+                { char: e.glyph, color: OUTLINE, size: size * 1.2 },
+                e.alpha,
+                GLOW
+            )
+            const player = e instanceof Player
             this.pushGlyph(
                 out,
                 p.x + ox,
                 p.y + oy,
                 z,
                 { char: e.glyph, color, size },
-                1.1 * e.alpha
+                (player ? 0.9 : 1.1) * e.alpha,
+                player ? GLOW : 0
             )
         }
 
@@ -1552,7 +1569,7 @@ export class Renderer {
             const size = SPRITE_SIZE * fx.scale * (age < 0.1 ? 0.6 + age * 4 : 1)
             const fade = age < 0.7 ? 1 : 1 - (age - 0.7) / 0.3
             const w = size * 0.6
-            const z = this.map.HeightAt(fx.x, fx.y) + 0.3 + fx.z + age * 2.2
+            const z = this.map.HeightAt(fx.x, fx.y) + 0.3 + fx.z + age * fx.rise
             const start = fx.drift * age - ((fx.text.length - 1) * w) / 2
             for (let i = 0; i < fx.text.length; i++) {
                 const char = fx.text[i]

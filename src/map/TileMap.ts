@@ -471,7 +471,7 @@ export class TileMap implements World {
         const roll = this.random()
         let odds = 0
         if (roll < (odds += 0.45)) {
-            this.sow(tile, this.random() < 0.3 ? Plant.Dead : Plant.Gloom)
+            this.sow(tile, this.random() < 0.45 ? Plant.Dead : Plant.Gloom)
         } else if (roll < (odds += 0.06)) {
             this.sow(tile, Plant.Bramble)
         } else if (roll < (odds += 0.015)) {
