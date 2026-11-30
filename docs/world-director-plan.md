@@ -38,7 +38,8 @@ Build a **rule-based director inside the SpacetimeDB module** that runs once a m
 
 ## 3. What exists today (fits the plan around the code)
 
-- **Tick.** `WorldTick` runs every 200 ms through a scheduled interval row inserted in `Init` ([Tables.cs](../server/Tables.cs) `tick_schedule`, [Players.cs](../server/Players.cs) `Init`). Every tick it scans every monster and player ([Tick.cs](../server/Tick.cs)). Monsters only act within 28 tiles of an online player, which keeps CPU proportional to players.
+- **Tick.** `WorldTick` runs every 200 ms through a scheduled interval row inserted in `Init` ([Tables.cs](../server/Tables.cs) `tick_schedule`, [Players.cs](../server/Players.cs) `Init`). Every tick it scans every monster and player ([Tick.cs](../server/Tick.cs)). Monsters only act within 28 tiles of an online player, but the scan itself still decodes all 400 monster rows every tick.
+- **Tick cost (live Maincloud dashboard, reported by the deployment session).** The free tier is 2,500 TeV a month. With nobody online, the old 200 ms tick used about 80 TeV an hour, which would spend the whole month's free tier in about 31 hours. 95% of that was CPU, mostly `new List<Monster>(ctx.Db.monster.Iter())` decoding every monster on every tick, about 9M wasm instructions per tick. Commit `0d2a8ff`, live on `main` and `multiplayer`, makes `WorldTick` cancel its own `tick_schedule` row when no player is online, and `WakeWorld()` in `ClientConnected` inserts it again. **An empty world now costs almost nothing, and the director must keep it that way** (section 6).
 - **Monsters.** There are seven kinds. `PickKind` chooses by distance from spawn only. Spawns happen within 200 tiles of spawn, never within 14 tiles of a player, and the population target is 400 ([Monsters.cs](../server/Monsters.cs)).
 - **Combat.** A kill pays gold, maybe a potion, and XP. A player's death costs half their gold and respawns them at the shrine. A troll kill already makes a system message ([Combat.cs](../server/Combat.cs)).
 - **Chat.** One `message` table, capped at 300 rows, with a `System` channel ([Chat.cs](../server/Chat.cs)). World announcements can use it from day one.
@@ -79,7 +80,7 @@ Build a **rule-based director inside the SpacetimeDB module** that runs once a m
 
 ### 4.3 Low population: the world sleeps
 
-Pressure drifts by **online world-time**, not wall-clock time. If nobody is online, the director pass does nothing but prune. This answers the classic low-population failure: an empty server at 3 AM does not wake to every region Held and every event expired *(inferred from the WAR and GW2 experience above)*. Drift rates and event budgets also scale with online count, so ten players see more happening than two, but two players still see the world move.
+Pressure drifts by **online world-time**, not wall-clock time. If nobody is online, the director doesn't run at all, because it rides on `WorldTick`, which sleeps (section 7). This answers the classic low-population failure: an empty server at 3 AM does not wake to every region Held and every event expired *(inferred from the WAR and GW2 experience above)*. Drift rates and event budgets also scale with online count, so ten players see more happening than two, but two players still see the world move.
 
 ---
 
@@ -132,17 +133,17 @@ Calm regions get something good, not just an absence of trouble. A festival, a w
 **Rules:** only **new tables**, so no columns are added to `monster` or `player`. A comment in [Tables.cs](../server/Tables.cs) already notes that columns can't be dropped without a wipe, and on 1.3 even adding columns to existing tables should be checked against the migration rules before relying on it. Every table follows the existing `[Table(Name = ...)]` style. Hot counters stay private, and the director folds them into public rows once a pass, so a kill doesn't broadcast a region update to every client.
 
 ```csharp
-// ── schedule ───────────────────────────────────────────────
-[Table(Name = "director_schedule", Scheduled = nameof(DirectorPass), ScheduledAt = nameof(ScheduledAt))]
-public partial class DirectorSchedule { [PrimaryKey, AutoInc] public ulong ScheduledId; public ScheduleAt ScheduledAt = null!; }
-// Inserted in Init (and once by a migration reducer on the live DB): ScheduleAt.Interval(60 s).
-// DirectorPass guards ctx.Sender == ctx.Identity, exactly like WorldTick.
+// ── no schedule table of its own ──────────────────────────────
+// The director runs from inside WorldTick (section 7), so it sleeps whenever WorldTick
+// cancels its tick_schedule row, and wakes with WakeWorld(). A separate 60 s schedule
+// would keep an empty database awake and billed.
 
 // ── director bookkeeping (private) ────────────────────────────
 [Table(Name = "director_state")]          // single row
 public partial class DirectorState {
     [PrimaryKey] public uint Id;
-    public ulong Passes; public long OnlineWorldMicros;   // the "world clock" that only runs while someone is online
+    public ulong Passes; public long LastPassMicros;      // WorldTick runs a pass when 60 s have passed since this
+    public long OnlineWorldMicros;                        // the "world clock" that only runs while someone is online
     public int IntentChampion, IntentIncursion, IntentBounty, IntentFestival; // RimWorld-style intent meters
     public long LastEventMicros; public bool Enabled; public bool LlmEnabled; public int LlmTokensToday;
 }
@@ -235,9 +236,9 @@ public partial class ContentCard {
 }
 ```
 
-**Per-kill cost:** one `region_tally` update by primary key, plus one `event_contribution` update when an event is active nearby. **Per-pass cost:** about 10 regions, at most 4 events, at most 10 champions and a prune. That is tiny next to `WorldTick`, which scans 400 monsters five times a second.
+**Per-kill cost:** one `region_tally` update by primary key, plus one `event_contribution` update when an event is active nearby. **Per-pass cost:** about 10 regions, at most 4 events, at most 10 champions and a prune. That is tiny next to `WorldTick`, which decodes 400 monsters five times a second.
 
-Maincloud bills scanned bytes and CPU instructions. The free tier has 2,500 TeV a month, and Pro is $25 for 100,000 TeV ([pricing](https://spacetimedb.com/pricing)). The director should not move that needle. The existing full scans in `WorldTick` are the bigger cost and are worth an index pass of their own, separately from this plan.
+Maincloud bills scanned bytes and CPU instructions. The free tier has 2,500 TeV a month, and Pro is $25 for 100,000 TeV ([pricing](https://spacetimedb.com/pricing)). The director should not move that needle, and it costs nothing at all while the world sleeps. **The big lever is `WorldTick` itself while players are online:** it should tick only the monsters near players instead of decoding all 400 every 200 ms. For example, it could look monsters up through an index on a coarse grid cell around each online player. That fix is outside the director, but it goes into Phase 0 (section 11) because the director adds load on top of the tick, and the tick's cost decides how many hours of play the free tier buys.
 
 **Client subscriptions:** `region`, `world_event`, `champion`, `landmark` and the newest ~50 `chronicle` rows are small enough to subscribe to whole. `event_contribution` is filtered to active events (`SELECT * FROM event_contribution WHERE EventId = ...`). Views and visibility filters exist in newer versions but aren't needed at this size ([views](https://spacetimedb.com/docs/functions/views), [RLS](https://spacetimedb.com/docs/how-to/rls)).
 
@@ -245,9 +246,9 @@ Maincloud bills scanned bytes and CPU instructions. The free tier has 2,500 TeV 
 
 ## 7. The director pass
 
-`DirectorPass` runs every 60 s and is budgeted so that it can never grow with the number of monsters.
+`DirectorPass` is a plain method, not a reducer. `WorldTick` calls it when `now - director_state.LastPassMicros >= 60 s`, which works out to about once every 300 ticks. This way it inherits the tick's sleep: commit `0d2a8ff` cancels the tick when nobody is online, so the director also stops, and the database stays idle and unbilled. A timestamp check is better than a tick counter here, because a counter would also need resetting when the world wakes. The pass is budgeted so that it can never grow with the number of monsters.
 
-1. **Clock.** If nobody is online, prune expired rows and return. Otherwise advance `OnlineWorldMicros`.
+1. **Clock.** Advance `OnlineWorldMicros` by the time since the last pass, **capped at 60 s**. The first pass after a wake must not count the hours the world slept, or every region would jump a stage the moment someone logs in. Prune expired rows on that first pass.
 2. **Fold tallies.** For each region, apply the pressure formula (5.2), zero the tally, and update stages using hysteresis and dwell. On a stage change, write a chronicle entry and a System message, and set `Region.Cause`.
 3. **Advance events.** Check timers and goals. On a win or loss, apply the consequence from the event's card (pressure change, landmark, champion state), pay rewards from the fixed tables by contribution tier, and write the chronicle entry.
 4. **Intent meters.** RimWorld's population intent rises with time since the last arrival and falls when a colonist arrives ([RimWiki: PopulationIntent](https://rimworldwiki.com/wiki/PopulationIntent)). Here, each beat type (champion, incursion, bounty, festival) has a meter that rises with **online player-minutes** and resets when that beat fires. When a meter passes its threshold, the cooldown has passed, and fewer than `max(1, min(4, online / 8))` events are running, the director draws a card that fits the region states. It places the event in a region where players are, or one or two regions away, but never within 14 tiles of a player, matching the spawn rule.
@@ -380,7 +381,8 @@ Sizes are relative (S, M, L), not time estimates.
 ### Phase 0: groundwork (S)
 - `RegionAt` in C# and TypeScript, with a parity test.
 - The `region` and `region_tally` tables. Tally bumps in `PlayerAttack` and `KillPlayer`.
-- `director_schedule`, plus a `DirectorPass` that only folds tallies.
+- A `DirectorPass` that only folds tallies, called from `WorldTick` once a minute (no schedule table of its own).
+- **Tick cost first:** make `WorldTick` touch only the monsters near online players, then read the Maincloud dashboard before and after (TeV an hour, with one player and with a few online). Today the full decode costs about 9M wasm instructions a tick. Do this before the director adds anything.
 - `/region` debug command: stage, pressure, cause.
 - The `chronicle` table, and a plain chronicle list in the HUD.
 - **Done when:** walking around shows the region name, and the pressure numbers move as expected over an evening's play.
@@ -426,6 +428,7 @@ Sizes are relative (S, M, L), not time estimates.
 | R9 | **Migration on 1.3.** A schema change that needs a wipe on the live database | New tables only; check the publish plan on a scratch database before Maincloud |
 | R10 | **Tuning cost.** Most of the work is numbers | Phase 0 debug view; constants kept in one file; read the chronicle as a log to tune from |
 | R11 | **Thin rewards.** Gold, potions and XP are all there is today | Titles and cosmetic name colours are cheap first rewards; open question 6 |
+| R12 | **Hosting cost.** Maincloud bills CPU. The old tick spent about 80 TeV an hour on an empty world (the free tier is 2,500 TeV a month). The tick is still the main cost while players are online | The director runs inside `WorldTick`, so it sleeps when the world does, and it never has a schedule of its own. Phase 0 cuts the tick to monsters near players, measured on the dashboard. Each phase checks TeV an hour before it ships |
 
 ---
 
