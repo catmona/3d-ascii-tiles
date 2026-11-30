@@ -1,5 +1,5 @@
 import { Identity } from '@clockworklabs/spacetimedb-sdk'
-import { DbConnection, type ErrorContext, type EventContext, type Message, type Player as PlayerRow, type PlayerPos, type ReducerEventContext } from '../module_bindings'
+import { DbConnection, type Chronicle, type ErrorContext, type EventContext, type Message, type Player as PlayerRow, type PlayerPos, type ReducerEventContext, type Region as RegionRow } from '../module_bindings'
 import { STDB_MODULE, STDB_URI, TOKEN_KEY } from '../data/constants'
 import { FX_STYLES } from '../data/effects'
 import { EntityManager } from '../entities/EntityManager'
@@ -28,6 +28,10 @@ class Server {
     public readonly me = new Signal<PlayerRow | null>(null)
     public readonly players = new Signal<Map<string, PlayerRow>>(new Map())
     public readonly messages = new Signal<Message[]>([])
+    /** The director's regions by id: stage, pressure and the why of the last change. */
+    public readonly regions = new Signal<Map<number, RegionRow>>(new Map())
+    /** The director's chronicle, oldest first (the server keeps the newest 100). */
+    public readonly chronicle = new Signal<Chronicle[]>([])
     public readonly toasts = new Signal<Toast[]>([])
     /** Fires when the local player takes damage / dies (screen effects). */
     public readonly hurt = new Signal<number>(0)
@@ -134,6 +138,8 @@ class Server {
         this.enemyAt.clear()
         this.players.data = new Map()
         this.messages.data = [] // the new subscription re-sends the whole history
+        this.regions.data = new Map()
+        this.chronicle.data = []
         this.me.data = null
         this.onReset?.()
     }
@@ -158,7 +164,7 @@ class Server {
                 this.players.data = new Map(this.players.data)
                 this.messages.data = [...this.messages.data]
             })
-            .subscribe(['SELECT * FROM world_config', 'SELECT * FROM player', 'SELECT * FROM player_pos', 'SELECT * FROM monster', 'SELECT * FROM fx', 'SELECT * FROM message'])
+            .subscribe(['SELECT * FROM world_config', 'SELECT * FROM player', 'SELECT * FROM player_pos', 'SELECT * FROM monster', 'SELECT * FROM fx', 'SELECT * FROM message', 'SELECT * FROM region', 'SELECT * FROM chronicle'])
     }
 
     // ───────────────────────────── tables → engine ─────────────────────────────
@@ -256,6 +262,13 @@ class Server {
         db.message.onDelete((_c, m) => {
             this.messages.data = this.messages.data.filter((x) => x.id !== m.id)
         })
+
+        // The director: a handful of region rows (updated once a minute) and a short chronicle.
+        const setRegion = (r: RegionRow) => (this.regions.data = new Map(this.regions.data).set(r.id, r))
+        db.region.onInsert((_c, r) => setRegion(r))
+        db.region.onUpdate((_c, _old, r) => setRegion(r))
+        db.chronicle.onInsert((_c, c) => (this.chronicle.data = [...this.chronicle.data, c].sort((a, b) => (a.id < b.id ? -1 : 1)).slice(-100)))
+        db.chronicle.onDelete((_c, c) => (this.chronicle.data = this.chronicle.data.filter((x) => x.id !== c.id)))
     }
 
     private upsertPlayer(old: PlayerRow | null, row: PlayerRow) {

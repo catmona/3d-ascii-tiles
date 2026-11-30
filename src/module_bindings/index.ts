@@ -54,6 +54,10 @@ import { WorldTick } from "./world_tick_reducer.ts";
 export { WorldTick };
 
 // Import and reexport all table handle types
+import { ChronicleTableHandle } from "./chronicle_table.ts";
+export { ChronicleTableHandle };
+import { DirectorStateTableHandle } from "./director_state_table.ts";
+export { DirectorStateTableHandle };
 import { FxTableHandle } from "./fx_table.ts";
 export { FxTableHandle };
 import { MessageTableHandle } from "./message_table.ts";
@@ -64,6 +68,10 @@ import { PlayerTableHandle } from "./player_table.ts";
 export { PlayerTableHandle };
 import { PlayerPosTableHandle } from "./player_pos_table.ts";
 export { PlayerPosTableHandle };
+import { RegionTableHandle } from "./region_table.ts";
+export { RegionTableHandle };
+import { RegionTallyTableHandle } from "./region_tally_table.ts";
+export { RegionTallyTableHandle };
 import { TickScheduleTableHandle } from "./tick_schedule_table.ts";
 export { TickScheduleTableHandle };
 import { WorldClockTableHandle } from "./world_clock_table.ts";
@@ -72,6 +80,10 @@ import { WorldConfigTableHandle } from "./world_config_table.ts";
 export { WorldConfigTableHandle };
 
 // Import and reexport all types
+import { Chronicle } from "./chronicle_type.ts";
+export { Chronicle };
+import { DirectorState } from "./director_state_type.ts";
+export { DirectorState };
 import { Fx } from "./fx_type.ts";
 export { Fx };
 import { Message } from "./message_type.ts";
@@ -84,6 +96,10 @@ import { Player } from "./player_type.ts";
 export { Player };
 import { PlayerPos } from "./player_pos_type.ts";
 export { PlayerPos };
+import { Region } from "./region_type.ts";
+export { Region };
+import { RegionTally } from "./region_tally_type.ts";
+export { RegionTally };
 import { TickSchedule } from "./tick_schedule_type.ts";
 export { TickSchedule };
 import { WorldClock } from "./world_clock_type.ts";
@@ -93,6 +109,24 @@ export { WorldConfig };
 
 const REMOTE_MODULE = {
   tables: {
+    chronicle: {
+      tableName: "chronicle",
+      rowType: Chronicle.getTypeScriptAlgebraicType(),
+      primaryKey: "id",
+      primaryKeyInfo: {
+        colName: "id",
+        colType: Chronicle.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
+      },
+    },
+    director_state: {
+      tableName: "director_state",
+      rowType: DirectorState.getTypeScriptAlgebraicType(),
+      primaryKey: "id",
+      primaryKeyInfo: {
+        colName: "id",
+        colType: DirectorState.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
+      },
+    },
     fx: {
       tableName: "fx",
       rowType: Fx.getTypeScriptAlgebraicType(),
@@ -136,6 +170,24 @@ const REMOTE_MODULE = {
       primaryKeyInfo: {
         colName: "identity",
         colType: PlayerPos.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
+      },
+    },
+    region: {
+      tableName: "region",
+      rowType: Region.getTypeScriptAlgebraicType(),
+      primaryKey: "id",
+      primaryKeyInfo: {
+        colName: "id",
+        colType: Region.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
+      },
+    },
+    region_tally: {
+      tableName: "region_tally",
+      rowType: RegionTally.getTypeScriptAlgebraicType(),
+      primaryKey: "regionId",
+      primaryKeyInfo: {
+        colName: "regionId",
+        colType: RegionTally.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
       },
     },
     tick_schedule: {
@@ -414,6 +466,14 @@ export class SetReducerFlags {
 export class RemoteTables {
   constructor(private connection: DbConnectionImpl) {}
 
+  get chronicle(): ChronicleTableHandle {
+    return new ChronicleTableHandle(this.connection.clientCache.getOrCreateTable<Chronicle>(REMOTE_MODULE.tables.chronicle));
+  }
+
+  get directorState(): DirectorStateTableHandle {
+    return new DirectorStateTableHandle(this.connection.clientCache.getOrCreateTable<DirectorState>(REMOTE_MODULE.tables.director_state));
+  }
+
   get fx(): FxTableHandle {
     return new FxTableHandle(this.connection.clientCache.getOrCreateTable<Fx>(REMOTE_MODULE.tables.fx));
   }
@@ -432,6 +492,14 @@ export class RemoteTables {
 
   get playerPos(): PlayerPosTableHandle {
     return new PlayerPosTableHandle(this.connection.clientCache.getOrCreateTable<PlayerPos>(REMOTE_MODULE.tables.player_pos));
+  }
+
+  get region(): RegionTableHandle {
+    return new RegionTableHandle(this.connection.clientCache.getOrCreateTable<Region>(REMOTE_MODULE.tables.region));
+  }
+
+  get regionTally(): RegionTallyTableHandle {
+    return new RegionTallyTableHandle(this.connection.clientCache.getOrCreateTable<RegionTally>(REMOTE_MODULE.tables.region_tally));
   }
 
   get tickSchedule(): TickScheduleTableHandle {

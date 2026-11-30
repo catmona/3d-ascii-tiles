@@ -95,6 +95,9 @@ public static partial class Module
             ctx.Db.player.Identity.Update(p);
         }
 
+        // The world director: a pass once a minute of online time (cheap check most ticks).
+        MaybeDirectorPass(ctx, tick, players, now);
+
         if (tick % 5 == 0)
         {
             var stale = new List<ulong>();

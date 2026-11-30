@@ -48,6 +48,7 @@ public static partial class Module
         // Kill.
         var def = Def(m);
         ctx.Db.monster.Id.Delete(m.Id);
+        TallyKill(ctx, m.X, m.Y);
         SpawnFx(ctx, FxKind.Death, m.X, m.Y, def.Name, p.Identity);
         p.Kills++;
 
@@ -105,6 +106,7 @@ public static partial class Module
     public static void KillPlayer(ReducerContext ctx, Player p, string killer)
     {
         var cfg = Config(ctx);
+        TallyDeath(ctx, p.X, p.Y);
         SpawnFx(ctx, FxKind.Death, p.X, p.Y, p.Name);
         int lost = p.Gold / 2;
         p.Gold -= lost;
