@@ -4,7 +4,7 @@ A browser-based 3D isometric renderer that displays ASCII characters as textured
 **multiplayer game**: everyone online walks the same procedurally generated field of characters as an `@`, fights the
 monsters roaming it, and chats. The server runs on [SpacetimeDB](https://spacetimedb.com); it plays on desktop and phones.
 
-**Play:** https://catmona.github.io/3d-ascii-tiles/ (deployed automatically by CI — see [Going live](#going-live))
+**Play:** https://catmona.github.io/wanderers/ (deployed automatically by CI — see [Going live](#going-live))
 
 ![preview](image.png)
 
@@ -106,5 +106,5 @@ publishes the server module to **SpacetimeDB Maincloud**, then builds the client
    repository secret named `SPACETIME_TOKEN` (Settings → Secrets and variables → Actions).
 2. **Pages** — Settings → Pages → Source: *Deploy from a branch*, Branch: `gh-pages` / `(root)`.
 
-Then re-run the workflow (Actions → build & deploy → Run workflow). The database is called `<owner>-ascii-tiles`;
-set a repository variable `STDB_MODULE` to change it. Running the workflow manually with *reset_world* wipes the server data.
+Then re-run the workflow (Actions → build & deploy → Run workflow). The database is called `<owner>-ascii-tiles`
+(it kept the old name, so renaming the game didn't wipe the world); set a repository variable `STDB_MODULE` to change it. Running the workflow manually with *reset_world* wipes the server data.
