@@ -204,6 +204,8 @@ export class Lighting {
                 : 0.75 + 0.25 * Math.sin(wall * 3 + s)
             // A startled firefly flashes; any mote fades out toward the edge of sight
             const fade = smoothstep(SEEN, SEEN - 5, c.distance)
+            // A mote blinked off is gone, not a dark speck on the ground
+            if (Math.max(shine, c.startle) * fade < 0.05) continue
             mote.position = new Vector3(c.x, c.y, c.z)
             mote.brightness = Math.max(shine, c.startle) * fade
             mote.seed = s
