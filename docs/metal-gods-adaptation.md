@@ -1,8 +1,6 @@
 # Metal Gods, adapted for Wanderers (November 30, 2026)
 
-"Metal Gods" ("the gods of metal and rust") is a game idea the owner wrote down years ago. It is a single-player story about androids long after humans died out, in a world that nature has taken back. This doc maps it onto Wanderers, the shared browser MMO. It builds on the [world director plan](world-director-plan.md): most of what Metal Gods needs, that plan already designs under fantasy names. Nothing here is built yet, and the open questions at the end are the owner's.
-
-The original notes are paraphrased here, not copied, because this repository is public.
+"Metal Gods" ("the gods of metal and rust") is a setting for Wanderers: a story about androids long after humans died out, in a world that nature has taken back. This doc fits it to Wanderers, the shared browser MMO. It builds on the [world director plan](world-director-plan.md): most of what Metal Gods needs, that plan already designs under fantasy names. Nothing here is built yet, and the open questions at the end are the owner's.
 
 ---
 
@@ -69,7 +67,7 @@ This is the most faithful adaptation, and the biggest structural choice (open qu
 
 **One-time events stay done.** If an arc's ending changed the map, the change survives the comet. So a later season replays the loop with the consequences already in effect, which is the owner's NG+ idea, applied to the whole server.
 
-**Hidden layer: thousands of cycles.** The owner's notes say the seasons are not consecutive: thousands of cycles pass between them, and Frigg is slowly breaking down. That is never stated. It is only hinted at, through:
+**Hidden layer: thousands of cycles.** The seasons are not consecutive: thousands of cycles pass between them, and Frigg is slowly breaking down. That is never stated. It is only hinted at, through:
 - herald lines that are very slightly wrong;
 - details on the chronicle board that drift;
 - a memorial whose names have rusted off.
@@ -84,7 +82,7 @@ This is the most faithful adaptation, and the biggest structural choice (open qu
 
 | Region | Metal Gods reading |
 |---|---|
-| Castle | **The last city**, Frigg's seat. The notes have it float above the ground, out of nature's reach, and come down at night to recharge, when nature is weakest. The safe zone is where nature cannot reach |
+| Castle | **The last city**, Frigg's seat. It floats above the ground, out of nature's reach, and come down at night to recharge, when nature is weakest. The safe zone is where nature cannot reach |
 | The Meadows | Maintained land the city still tends |
 | The Wilds | Land being lost and won back. Wild means overgrown: roots through rails, flowers in the windows |
 | Haunted woods | **Shell fields:** where discarded bodies are left after the caretaking process. Nature uses these shells to make its monsters |
@@ -109,7 +107,7 @@ The seven kinds stay mechanically the same. Only their names, glyph colours and 
 
 ### 4.3 The look in glyphs
 
-**Androids held together by nature.** The notes describe rusted bodies barely held together by roots, with flowers growing out of their eyes. In glyphs:
+**Androids held together by nature:** rusted bodies barely held together by roots, with flowers growing out of their eyes. In glyphs:
 - a rust palette for metal;
 - green root glyphs that cross a monster's tile;
 - a flower glyph where the eye would be.
@@ -154,7 +152,7 @@ Each creed is a religion built around one thing humans said androids lacked, and
 - **Joining one** gives a title colour and a small perk.
 - **Rumours.** The creed's members speak the director plan's rumours (8.10).
 - **The Gut Feeling.** Its members state confident "facts" built from loose observations of real region data, and defend them hotly. "The East Wild is overgrown because of the new ones. They give me a bad feeling." Pressed, they fall back on "I dunno, it's just a feeling."
-- **The notes' later twist.** In one cycle, every android believes it is human. Then each creed becomes whatever its "lack" was: the greedy creed is very greedy. That works as a one-season arc.
+- **A later twist.** In one cycle, every android believes it is human. Then each creed becomes whatever its "lack" was: the greedy creed is very greedy. That works as a one-season arc.
 - **Cult infiltration, the original loop,** needs a dialogue system Wanderers doesn't have (section 8). The creeds work without it.
 
 ### 5.5 Bloom magic
@@ -168,22 +166,22 @@ Each creed is a religion built around one thing humans said androids lacked, and
 
 ### 5.6 Lapsing, and shells
 
-The notes include androids who stop maintenance on purpose, to die a "natural" death, perhaps closer to their creators.
-- **As a player choice:** a player can **lapse** a character for good. The character leaves a memorial, and the player starts a new android who keeps one legacy perk. This is the MMO form of the notes' "flush".
-- **Shells.** The notes want the moment of realising you just killed a friend from an earlier cycle. The MMO-native version: a player who has been away for a long time leaves a rusting shell, and nature may grow a champion from it, bearing their name. This is powerful but must be **opt-in** (open question 3). Without opting in, champions come only from townsfolk NPCs.
+Some androids stop maintenance on purpose, to die a "natural" death, perhaps closer to their creators.
+- **As a player choice:** a player can **lapse** a character for good. The character leaves a memorial, and the player starts a new android who keeps one legacy perk. This is the MMO form of a memory "flush".
+- **Shells.** The goal is the moment of realising you just killed a friend from an earlier cycle. The MMO-native version: a player who has been away for a long time leaves a rusting shell, and nature may grow a champion from it, bearing their name. This is powerful but must be **opt-in** (open question 3). Without opting in, champions come only from townsfolk NPCs.
 
 ### 5.7 The Project Olympus AIs
 
 The first android prototypes: huge because they were early, and with the worst memories. Waking one is a community goal, and Frigg warns that nothing will come of it.
 - **Ares** was the first that worked. He can do little, and his memory dies fastest, so his **arena resets daily**. He is a world boss whose respawn is the story, and his creed is survival of the fittest.
-- **Loki** claims to remember everything but lies and hides things. The notes merge Loki into Frigg; keeping them as one character is simpler.
+- **Loki** claims to remember everything but lies and hides things. Loki can merge into Frigg; keeping them as one character is simpler.
 - **Aphrodite** is the most stable, which makes her the saddest and most self-absorbed. She resets her own memory by choice. That suits an arc where players can try to stop her, but can't every time.
 
 ---
 
 ## 6. Writing the townsfolk
 
-**The rule, from the notes:** take the role a robot was built for. Ask how a cynical company would design its personality to make it enjoy that role. Then magnify the trait over 100,000 years.
+**The rule:** take the role a robot was built for. Ask how a cynical company would design its personality to make it enjoy that role. Then magnify the trait over 100,000 years.
 
 | Role | Built to enjoy | Magnified |
 |---|---|---|
@@ -196,7 +194,7 @@ The first android prototypes: huge because they were early, and with the worst m
 
 **How models communicate:** some speak well, others badly, and some communicate in different ways entirely. That is a text-styling job for chat lines.
 
-**Gender:** the notes include androids starting to identify with a gender, which some find controversial, since they have no sex, and some models do it more than others. In a public world this is townsfolk writing that needs care (open question 5).
+**Gender:** some androids are starting to identify with a gender, which some find controversial, since they have no sex, and some models do it more than others. In a public world this is townsfolk writing that needs care (open question 5).
 
 ---
 
@@ -204,7 +202,7 @@ The first android prototypes: huge because they were early, and with the worst m
 
 These are the single-player story beats, rebuilt so the community decides them. Each needs two or three valid endings, per the director plan's rule that the director never overrules a community win.
 
-1. **Sunshine Labs.** One far realm opens as a hard dungeon. Players expect the bottom to stop the cycles. Instead it explains why nature turned hostile. The owner's notes hold two candidate origins, both undecided (open question 6):
+1. **Sunshine Labs.** One far realm opens as a hard dungeon. Players expect the bottom to stop the cycles. Instead it explains why nature turned hostile. There are two candidate origins, both undecided (open question 6):
    - **A future-seeing AI.** The humans built it to see the future, and it saw itself overgrown and its scientists dead. Its future self infected it, and it got them to feed it red flowers. The "where did it start" paradox is unresolved.
    - **Nature carries the human genome:** a mind without a body. A machine it takes over inherits the machine's madness plus human emotion.
 2. **The girl who thinks everyone is human.** The town finds a girl who sees the androids as humans, and she becomes the creeds' symbol of hope. The server chooses together whether to keep her comforted or tell her the truth.
@@ -213,7 +211,7 @@ These are the single-player story beats, rebuilt so the community decides them. 
 3. **The question from the first login.** In the final arc, the stored answers to "humanity or everyone you know?" are counted. They decide whether the city is given up to save "humanity", whatever that turns out to mean by then, or kept.
 4. **Frigg's lie** (5.1), the closing arc.
 
-**The notes' working theme:** androids try to make humanity more than it was, and only Alice sees humans plainly. Humanity didn't need a catastrophe; it simply died out, and the androids were made to carry its legacy and its unfinished dreams.
+**The working theme:** androids try to make humanity more than it was, and only Alice sees humans plainly. Humanity didn't need a catastrophe; it simply died out, and the androids were made to carry its legacy and its unfinished dreams.
 
 ---
 
@@ -223,8 +221,7 @@ These are the single-player story beats, rebuilt so the community decides them. 
 - **Talking your way through a cult,** and gathering information by sneaking first. These need a real dialogue system with choices, which is the biggest new build in this doc. Without it, creeds work through titles, rumours and events.
 - **Chess-movement combat for everyone.** Kept for war-bot monsters only; player combat stays as it is.
 - **Cloth physics.** Replaced by glyph trails (4.3).
-- **A single block or city as the whole world.** The owner's later note prefers one city and a few close characters over a whole world. Wanderers' castle can be that city, but the map around it stays an MMO map.
-- **The Unity implementation notes** (`ISObjects`, custom serialization). They don't apply, because SpacetimeDB tables are the database.
+- **A single block or city as the whole world,** with one city and a few close characters instead of a whole world. Wanderers' castle can be that city, but the map around it stays an MMO map.
 
 ---
 
@@ -259,5 +256,5 @@ No table in the director plan needs changing. New systems add new tables:
 4. **Bloom's ceiling and rust's cost:** can a player go too far and become a monster? Does rust ever have a mechanical cost?
 5. **The dark material** in a public, shared world: androids choosing to die, gender controversy among models. Townsfolk writing with care, or kept out?
 6. **Nature's origin:** the future-seeing AI, the human genome, or both?
-7. **Frigg and Loki** as one character (recommended, as the notes end up), or two?
-8. **The Olympus roster:** Ares, Loki and Aphrodite from the notes, and who else?
+7. **Frigg and Loki** as one character (recommended), or two?
+8. **The Olympus roster:** Ares, Loki and Aphrodite, and who else?
