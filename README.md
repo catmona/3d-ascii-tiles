@@ -6,7 +6,7 @@ monsters roaming it, and chats. The server runs on [SpacetimeDB](https://spaceti
 
 **Play:** https://catmona.github.io/wanderers/ (deployed automatically by CI — see [Going live](#going-live))
 
-![preview](image.png)
+![A wanderer in the Meadows at dusk, with goblins, slimes and bats at the forest edge and the castle behind](docs/screenshots/hero.png)
 
 <video controls src="20260417-1938-17.2994253.mp4" title="preview"></video>
 
@@ -47,7 +47,12 @@ Open `http://localhost:5173`. Open a second window (or a private one) to get a s
   you go from the center. A scheduled server tick runs their AI; they only wake up when players are near.
 - **Combat**: walk into a monster to hit it. Kills give XP, gold and sometimes potions; levelling raises your HP.
   The center of the map is a safe zone where monsters can't go and you heal quickly. Dying sends you back there.
-- **Chat** with speech bubbles over players, plus `/nick`, `/color`, `/me`, `/roll`, `/who`.
+- **Chat** with speech bubbles over players, plus `/nick`, `/color`, `/me`, `/roll`, `/who`, `/region`.
+- **The world director** watches ten regions (the castle, the Meadows, four compass wilds and four woods). Regions
+  nobody hunts grow from calm to stirring to wild; hunting calms them again. The HUD shows the region you stand in, and
+  a chronicle lists what changed and why.
+
+<p align="center"><img src="docs/screenshots/phone.png" alt="Wanderers on a phone, with the touch D-pad, sweep and potion buttons" width="260"></p>
 
 ## Tech Stack
 
