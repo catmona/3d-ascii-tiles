@@ -97,9 +97,9 @@ bun run generate-bindings  # after changing server tables/reducers
 
 ## Going live
 
-`.github/workflows/deploy.yml` runs on every push to `main` (and `claude/*` branches): it typechecks, tests and builds,
+`.github/workflows/deploy.yml` typechecks, tests and builds on every push and PR. On pushes to `main` only, it also
 publishes the server module to **SpacetimeDB Maincloud**, then builds the client against it and pushes it to the
-`gh-pages` branch for **GitHub Pages**. Two one-time settings are needed:
+`gh-pages` branch for **GitHub Pages** (other branches share that live database and site, so they only build). Two one-time settings are needed:
 
 1. **Server token** — locally run `spacetime login`, then `spacetime login show --token`, and save the token as a
    repository secret named `SPACETIME_TOKEN` (Settings → Secrets and variables → Actions).

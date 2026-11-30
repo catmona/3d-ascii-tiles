@@ -25,15 +25,15 @@ export default function ChatWindow() {
     const players = useSignal(server.players)
     const open = useSignal(game.chatOpen)
     const [local, setLocal] = useState<PrettyMessage[]>([])
-    const [unread, setUnread] = useState(0)
-
+    // Unread = messages newer than the last one seen with the chat open (history on join doesn't count).
+    // Counted by id, not list length: the list is capped at 300, so its length stops changing.
+    const lastId = messages.length ? messages[messages.length - 1].id : 0n
+    const [seenId, setSeenId] = useState(0n)
     useEffect(() => {
-        if (open) setUnread(0)
-    }, [open])
-    useEffect(() => {
-        if (!open) setUnread((n) => n + 1)
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [messages.length])
+        if (open) setSeenId(lastId)
+    }, [open, lastId])
+    const since = seenId > server.historyMessageId ? seenId : server.historyMessageId
+    const unread = open ? 0 : messages.filter((m) => m.id > since && m.sender.toHexString() !== server.myHex).length
 
     const say = (text: string) => setLocal((l) => [...l.slice(-20), { key: `l${Date.now()}${Math.random()}`, senderName: '', senderColor: '', text, channel: 'Local' }])
 

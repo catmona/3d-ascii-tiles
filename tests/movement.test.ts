@@ -5,13 +5,14 @@ import { findPath, reconcile, seqAfter, stepOutcome, type MoveEnv } from '../src
 const env: MoveEnv = {
     walkable: (x, y) => x >= 0 && y >= 0 && x < 10 && y < 10,
     occupied: (x, y) => x === 3 && y === 3,
-    harvestable: () => false,
 }
 
 describe('stepOutcome', () => {
     test('moves on open ground', () => expect(stepOutcome(env, 0, 0, 1, 0)).toBe('move'))
     test('blocked at the map edge', () => expect(stepOutcome(env, 0, 0, -1, 0)).toBe('blocked'))
     test('bumping a monster attacks', () => expect(stepOutcome(env, 3, 2, 0, 1)).toBe('attack'))
+    test('no attacking from the safe zone', () =>
+        expect(stepOutcome({ ...env, canAttackFrom: (x, y) => !(x === 3 && y === 2) }, 3, 2, 0, 1)).toBe('blocked'))
 })
 
 describe('reconcile', () => {

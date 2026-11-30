@@ -11,6 +11,9 @@ import type { Player as PlayerRow } from '../module_bindings'
 
 export const FPS = new Signal<number>(0)
 
+/** Unacknowledged moves older than this were lost (dropped connection) — stop waiting for them. */
+const PENDING_TIMEOUT_MS = 2000
+
 const FACING: Array<[number, number]> = [
     [0, -1],
     [1, 0],
@@ -60,7 +63,16 @@ export function startGame() {
     const env: MoveEnv = {
         walkable: (x, y) => renderer.map.inBounds(x, y),
         occupied: (x, y) => server.enemyAt.has(server.key(x, y)),
-        harvestable: () => false,
+        canAttackFrom: (x, y) => !server.inSafeZone(x, y),
+    }
+
+    // A new connection starts from the server's word: forget the old prediction entirely.
+    server.onReset = () => {
+        seqReady = false
+        pending = []
+        path = []
+        pathTarget = null
+        placed = false
     }
 
     server.onMyRow = (row: PlayerRow) => {
@@ -95,11 +107,13 @@ export function startGame() {
 
     function step(dx: number, dy: number, now: number) {
         const conn = server.conn
-        if (!conn || !placed || pending.length > 6) return false
+        if (!conn || !placed) return false
+        if (pending.length && now - (pending[0].at ?? now) > PENDING_TIMEOUT_MS) pending = []
+        if (pending.length > 6) return false
         game.facing = dy < 0 ? 0 : dx > 0 ? 1 : dy > 0 ? 2 : 3
         const outcome = stepOutcome(env, predX, predY, dx, dy)
         seq = (seq + 1) >>> 0
-        pending.push({ seq, dx, dy })
+        pending.push({ seq, dx, dy, at: now })
         conn.reducers.move(dx, dy, seq)
         const me = server.localPlayer
         if (outcome === 'move') {
@@ -108,13 +122,13 @@ export function startGame() {
             me?.SetTarget(predX, predY)
             moveRepeat.fire(now)
         } else {
-            if (outcome !== 'blocked') me?.Bump(dx, dy)
+            if (outcome === 'attack') me?.Bump(dx, dy)
             moveRepeat.fire(now, outcome === 'blocked' ? MOVE_REPEAT_MS : ACTION_REPEAT_MS)
         }
         return outcome
     }
 
-    // ── tap / click: walk there, or attack / harvest what's there ──
+    // ── tap / click: walk there, or attack what's there ──
     input.onTap = (cssX, cssY) => {
         const t = renderer.unproject(cssX, cssY)
         if (!t || !placed) return
@@ -133,7 +147,7 @@ export function startGame() {
 
     input.onPress = (k, e) => {
         if (k in InputController.DIRS) {
-            moveRepeat.reset()
+            // No moveRepeat.reset() here: mashing keys must not out-pace holding one.
             path = []
             pathTarget = null
             return
@@ -176,7 +190,8 @@ export function startGame() {
     function inspect(x: number, y: number) {
         const enemy = server.enemyAt.get(server.key(x, y))
         if (enemy) {
-            game.inspect.data = { x, y, title: enemy.name, detail: `${enemy.hp}/${enemy.maxHp} hp · walk into it to attack`, color: enemy.color }
+            const hint = server.inSafeZone(predX, predY) ? 'leave the safe zone to fight' : 'walk into it to attack'
+            game.inspect.data = { x, y, title: enemy.name, detail: `${enemy.hp}/${enemy.maxHp} hp · ${hint}`, color: enemy.color }
             return
         }
         for (const row of server.players.data.values()) {
@@ -191,6 +206,8 @@ export function startGame() {
     let lastTime = performance.now()
 
     function gameLoop(currentTime: number) {
+        // Schedule first: one bad frame must not stop the game for good.
+        requestAnimationFrame(gameLoop)
         const deltaTime = Math.min(100, currentTime - lastTime)
         lastTime = currentTime
 
@@ -200,7 +217,6 @@ export function startGame() {
         update(deltaTime, currentTime)
         renderer.Draw()
         updateNameplates()
-        requestAnimationFrame(gameLoop)
     }
 
     function update(deltaTime: number, now: number) {
@@ -218,8 +234,8 @@ export function startGame() {
             const outcome = step(dx, dy, now)
             if (outcome === 'move' || outcome === 'blocked') path.shift()
             if (outcome === 'blocked') path = []
-            // keep swinging at a monster/tree at the end of the path until it's gone
-            if ((outcome === 'attack' || outcome === 'harvest') && path.length > 1) path = []
+            // keep swinging at a monster at the end of the path until it's gone
+            if (outcome === 'attack' && path.length > 1) path = []
             if (!path.length) pathTarget = null
         }
 

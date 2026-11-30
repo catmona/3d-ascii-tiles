@@ -2,7 +2,7 @@ using SpacetimeDB;
 
 public static partial class Module
 {
-    /// <summary>Must stay in sync with client/src/game/monsters.ts.</summary>
+    /// <summary>Must stay in sync with ENEMIES in src/data/entities.ts (checked by tests/parity.test.ts).</summary>
     public enum MonsterKind : byte
     {
         Rat,
@@ -97,7 +97,7 @@ public static partial class Module
             if (d <= def.Aggro && d < best) { best = d; target = p; }
         }
 
-        if (target is not null && best == 1)
+        if (target is not null && best <= 1)
         {
             MonsterAttack(ctx, m, target, now);
             return;

@@ -44,6 +44,10 @@ class Server {
     /** tile key → enemy, for prediction + inspector */
     public readonly enemyAt = new Map<number, Enemy>()
     public onMyRow: ((row: PlayerRow) => void) | null = null
+    /** Called when connection state is dropped (before reconnecting) so the game can reset prediction. */
+    public onReset: (() => void) | null = null
+    /** Highest message id that arrived with the initial subscription (history, not news). */
+    public historyMessageId = 0n
 
     private retryMs = 1000
     private retryTimer = 0
@@ -92,6 +96,7 @@ class Server {
             .withCompression('gzip')
             .onConnect((conn, identity, newToken) => this.onConnect(conn, identity, newToken))
             .onDisconnect(() => {
+                this.conn = null
                 this.statusDetail.data = 'Lost connection to the server.'
                 this.status.data = 'offline'
                 this.retry()
@@ -127,6 +132,9 @@ class Server {
         this.enemyIds.clear()
         this.enemyAt.clear()
         this.players.data = new Map()
+        this.messages.data = [] // the new subscription re-sends the whole history
+        this.me.data = null
+        this.onReset?.()
     }
 
     private onConnect(conn: DbConnection, identity: Identity, token: string) {
@@ -143,6 +151,8 @@ class Server {
         this.bindReducers(conn)
         conn.subscriptionBuilder()
             .onApplied(() => {
+                const msgs = this.messages.data
+                this.historyMessageId = msgs.length ? msgs[msgs.length - 1].id : 0n
                 this.status.data = 'online'
                 this.players.data = new Map(this.players.data)
                 this.messages.data = [...this.messages.data]
@@ -222,11 +232,11 @@ class Server {
             }
         })
 
-        db.message.onInsert((_c, m) => {
+        db.message.onInsert((ctx: EventContext, m) => {
             const list = [...this.messages.data, m]
             if (list.length > 1 && list[list.length - 2].id > m.id) list.sort((a, b) => (a.id < b.id ? -1 : 1))
             this.messages.data = list.slice(-300)
-            if (m.channel.tag !== 'System') {
+            if (m.channel.tag !== 'System' && ctx.event.tag !== 'SubscribeApplied') {
                 const p = this.player(m.sender.toHexString())
                 if (p) {
                     p.bubble = m.channel.tag === 'Emote' ? `* ${m.text} *` : m.text

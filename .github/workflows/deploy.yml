@@ -1,8 +1,9 @@
 # Build, test and publish 3D ASCII Tiles.
 #
-#   every push / PR      → typecheck, unit tests, client build, server module build
-#   push (main, claude/*) → publish the server module to SpacetimeDB Maincloud
-#                          → build the client against Maincloud and deploy it to GitHub Pages
+#   every push / PR → typecheck, unit tests, client build, server module build
+#   main only        → publish the server module to SpacetimeDB Maincloud
+#                    → build the client against Maincloud and deploy it to GitHub Pages
+#   (other branches share the same live database + site, so they only build)
 #
 # One-time setup (see README → "Going live"):
 #   1. Repo secret  SPACETIME_TOKEN  — from `spacetime login` then `spacetime login show --token`
@@ -43,7 +44,7 @@ jobs:
             - run: bunx --bun vite build
 
     server:
-        name: server · build module${{ github.event_name == 'push' && ' & publish' || '' }}
+        name: server · build module${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && ' & publish' || '' }}
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
@@ -61,7 +62,7 @@ jobs:
             - name: Build the module
               run: spacetime build --project-path server
             - name: Publish to Maincloud
-              if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+              if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
               env:
                   SPACETIME_TOKEN: ${{ secrets.SPACETIME_TOKEN }}
               run: |
@@ -78,7 +79,7 @@ jobs:
     web:
         name: web · deploy to GitHub Pages
         needs: [client, server]
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         runs-on: ubuntu-latest
         permissions:
             contents: write

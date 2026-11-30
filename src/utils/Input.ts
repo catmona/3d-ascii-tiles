@@ -35,6 +35,8 @@ export class InputController {
         arrowright: [0, 1],
     }
 
+    /** Physical key (e.code) → the key name it pressed, so a keyup releases the right name even if Shift changed in between. */
+    private held = new Map<string, string>()
     private pointers = new Map<number, { x: number; y: number; startX: number; startY: number; t: number }>()
     private pinchDist = 0
     private dragged = false
@@ -44,12 +46,17 @@ export class InputController {
             if (typing(e.target)) return
             const k = e.key.toLowerCase()
             if (k === 'tab' || k === ' ' || k.startsWith('arrow') || k === 'f1') e.preventDefault()
-            if (this.keys.has(k)) return
+            if (this.held.has(e.code) || this.keys.has(k)) return
+            this.held.set(e.code, k)
             this.keys.add(k)
             if (k in InputController.DIRS) this.dirStack.push(k)
             this.onPress?.(k, e)
         })
-        window.addEventListener('keyup', (e) => this.release(e.key.toLowerCase()))
+        window.addEventListener('keyup', (e) => {
+            const k = this.held.get(e.code) ?? e.key.toLowerCase()
+            this.held.delete(e.code)
+            this.release(k)
+        })
         window.addEventListener('blur', () => this.clear())
         window.addEventListener('focusin', (e) => {
             if (typing(e.target)) this.clear()
@@ -123,6 +130,7 @@ export class InputController {
     }
 
     private clear() {
+        this.held.clear()
         this.keys.clear()
         this.dirStack.length = 0
     }

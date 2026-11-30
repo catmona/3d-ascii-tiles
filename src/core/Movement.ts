@@ -1,24 +1,26 @@
 /**
  * Movement rules shared by client-side prediction and tap-to-walk. They mirror the server's
- * `Move` reducer: bumping a monster attacks it, bumping a tree/boulder harvests it.
+ * `Move` reducer: bumping a monster attacks it, except from inside the safe zone.
  */
 export interface PendingMove {
     seq: number
     dx: number
     dy: number
+    /** performance.now() when it was sent (moves lost to a dropped connection are expired). */
+    at?: number
 }
 
 export interface MoveEnv {
     walkable(x: number, y: number): boolean
     occupied(x: number, y: number): boolean
-    harvestable(x: number, y: number): boolean
+    /** Whether a player standing here may attack (the server forbids it inside the safe zone). */
+    canAttackFrom?(x: number, y: number): boolean
 }
 
-export type StepOutcome = 'move' | 'attack' | 'harvest' | 'blocked'
+export type StepOutcome = 'move' | 'attack' | 'blocked'
 
 export function stepOutcome(env: MoveEnv, x: number, y: number, dx: number, dy: number): StepOutcome {
-    if (env.occupied(x + dx, y + dy)) return 'attack'
-    if (env.harvestable(x + dx, y + dy)) return 'harvest'
+    if (env.occupied(x + dx, y + dy)) return env.canAttackFrom?.(x, y) === false ? 'blocked' : 'attack'
     if (env.walkable(x + dx, y + dy)) return 'move'
     return 'blocked'
 }

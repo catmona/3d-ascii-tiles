@@ -2,8 +2,23 @@ using SpacetimeDB;
 
 public static partial class Module
 {
-    const long MoveIntervalMicros = 70_000;   // client paces at ~140ms; leave room for jitter
+    /// <summary>Sustained pace: one step per 130ms (the client sends one per 140ms).</summary>
+    const long MoveIntervalMicros = 130_000;
+    /// <summary>How far ahead of the sustained pace a burst may run — absorbs network jitter / TCP bunching without raising the top speed.</summary>
+    const long MoveBurstMicros = 2 * MoveIntervalMicros;
     const long ActionIntervalMicros = 260_000; // attack cooldown
+
+    /// <summary>
+    /// Rate limit for steps (GCRA). <see cref="Player.LastMoveMicros"/> holds the theoretical time the
+    /// next step is due; a step is allowed while that is at most <see cref="MoveBurstMicros"/> in the future.
+    /// </summary>
+    static bool TryTakeStep(Player p, long now)
+    {
+        long due = Math.Max(p.LastMoveMicros, now);
+        if (due - now > MoveBurstMicros) return false;
+        p.LastMoveMicros = due + MoveIntervalMicros;
+        return true;
+    }
 
     // ───────────────────────────── lifecycle ─────────────────────────────
 
@@ -164,7 +179,7 @@ public static partial class Module
         long now = ctx.Timestamp.MicrosecondsSinceUnixEpoch;
         p.MoveSeq = seq;
 
-        if (Math.Abs(dx) + Math.Abs(dy) != 1 || p.Hp <= 0 || now - p.LastMoveMicros < MoveIntervalMicros)
+        if (Math.Abs(dx) + Math.Abs(dy) != 1 || p.Hp <= 0)
         {
             ctx.Db.player.Identity.Update(p);
             return;
@@ -179,21 +194,20 @@ public static partial class Module
 
         if (monster is not null)
         {
-            if (now - p.LastActionMicros >= ActionIntervalMicros)
+            // Monsters can't fight back into the safe zone, so you can't fight out of it either.
+            if (now - p.LastActionMicros >= ActionIntervalMicros && !InSafeZone(Config(ctx), p.X, p.Y))
             {
                 p.LastActionMicros = now;
-                p.LastMoveMicros = now;
                 PlayerAttack(ctx, p, monster);
             }
             ctx.Db.player.Identity.Update(p);
             return;
         }
 
-        if (InBounds(nx, ny))
+        if (InBounds(nx, ny) && TryTakeStep(p, now))
         {
             p.X = nx;
             p.Y = ny;
-            p.LastMoveMicros = now;
         }
         ctx.Db.player.Identity.Update(p);
     }

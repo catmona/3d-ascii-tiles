@@ -18,12 +18,18 @@ public static partial class Module
 
         var cfg = Config(ctx);
 
-        var players = new List<Player>();
-        foreach (var p in ctx.Db.player.Iter()) if (p.Online) players.Add(p);
-
         var monsters = new List<Monster>(ctx.Db.monster.Iter());
         var occupied = new HashSet<long>();
         foreach (var m in monsters) occupied.Add(Key(m.X, m.Y));
+
+        // Offline players are invisible but still stand somewhere: keep monsters off their tile so
+        // nobody logs back in inside a monster.
+        var players = new List<Player>();
+        foreach (var p in ctx.Db.player.Iter())
+        {
+            if (p.Online) players.Add(p);
+            else occupied.Add(Key(p.X, p.Y));
+        }
 
         // Monsters only think when someone is around to see it — keeps bandwidth and CPU proportional to players.
         if (players.Count > 0)
