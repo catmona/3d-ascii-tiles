@@ -115,6 +115,12 @@ public static partial class Module
         [PrimaryKey, AutoInc]
         public ulong Id;
         public byte Kind;
+        /// <summary>
+        /// Indexed so the tick and sweeps read only the columns near a player, not all 400 rows.
+        /// One range seek per player beats a seek per column: each seek costs about as much as
+        /// decoding a hundred rows.
+        /// </summary>
+        [SpacetimeDB.Index.BTree]
         public int X;
         public int Y;
         public int Hp;

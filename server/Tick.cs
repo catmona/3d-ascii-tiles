@@ -10,13 +10,21 @@ public static partial class Module
     {
         if (ctx.Sender != ctx.Identity) throw new Exception("The world turns on its own.");
 
+        // One pass over the players: who is online, and where the offline ones stand. Offline
+        // players are invisible but still stand somewhere: keep monsters off their tile so nobody
+        // logs back in inside a monster.
+        var players = new List<Player>();
+        var occupied = new HashSet<long>();
+        foreach (var p in ctx.Db.player.Iter())
+        {
+            if (p.Online) players.Add(p);
+            else occupied.Add(Key(p.X, p.Y));
+        }
+
         // Nobody here: the world sleeps. Ticking an empty world spent ~80 TeV an hour on Maincloud
         // (most of it reading all the monsters), so the tick cancels itself and ClientConnected
         // restarts it. A sleeping database also lets Maincloud pause it after a week of quiet.
-        bool anyoneOnline = false;
-        foreach (var p in ctx.Db.player.Iter())
-            if (p.Online) { anyoneOnline = true; break; }
-        if (!anyoneOnline)
+        if (players.Count == 0)
         {
             var schedules = new List<TickSchedule>(ctx.Db.tick_schedule.Iter());
             foreach (var s in schedules) ctx.Db.tick_schedule.ScheduledId.Delete(s.ScheduledId);
@@ -34,40 +42,46 @@ public static partial class Module
 
         var cfg = Config(ctx);
 
-        var monsters = new List<Monster>(ctx.Db.monster.Iter());
-        var occupied = new HashSet<long>();
-        foreach (var m in monsters) occupied.Add(Key(m.X, m.Y));
-
-        // Offline players are invisible but still stand somewhere: keep monsters off their tile so
-        // nobody logs back in inside a monster.
-        var players = new List<Player>();
-        foreach (var p in ctx.Db.player.Iter())
+        // Monsters only think when someone is around to see it, so only the monsters near a player
+        // are read: the x index gives the columns within reach of the players (overlapping bands
+        // merged, so each row is read once), and a y check trims them to the players' boxes. A
+        // box is one tile wider than the wake radius, so `occupied` holds every monster an awake
+        // monster could step into. Reading all 400 rows every tick was most of the tick's cost.
+        var monsters = new List<Monster>();
+        int reach = MonsterWakeRadius + 1;
+        players.Sort((a, b) => a.X.CompareTo(b.X));
+        for (int i = 0; i < players.Count;)
         {
-            if (p.Online) players.Add(p);
-            else occupied.Add(Key(p.X, p.Y));
-        }
-
-        // Monsters only think when someone is around to see it — keeps bandwidth and CPU proportional to players.
-        if (players.Count > 0)
-        {
-            foreach (var m in monsters)
+            int lo = players[i].X - reach, hi = players[i].X + reach, j = i + 1;
+            while (j < players.Count && players[j].X - reach <= hi + 1) hi = Math.Max(hi, players[j++].X + reach);
+            foreach (var m in ctx.Db.monster.X.Filter((lo, hi)))
             {
-                var def = Def(m);
-                int nearest = int.MaxValue;
-                foreach (var p in players)
-                {
-                    int d = Math.Abs(p.X - m.X) + Math.Abs(p.Y - m.Y);
-                    if (d < nearest) nearest = d;
-                }
-                if (nearest > MonsterWakeRadius) continue;
-                ulong period = (ulong)(nearest <= def.Aggro ? def.ActTicks : def.ActTicks * 2);
-                if ((tick + m.Id) % period != 0) continue;
-                MonsterAct(ctx, cfg, m, occupied, players, now);
+                bool near = false;
+                for (int k = i; k < j && !near; k++) near = Math.Abs(m.Y - players[k].Y) <= reach && Math.Abs(m.X - players[k].X) <= reach;
+                if (!near) continue;
+                monsters.Add(m);
+                occupied.Add(Key(m.X, m.Y));
             }
+            i = j;
         }
 
-        // Keep the population up.
-        if (monsters.Count < MonsterTarget && tick % 3 == 0)
+        foreach (var m in monsters)
+        {
+            var def = Def(m);
+            int nearest = int.MaxValue;
+            foreach (var p in players)
+            {
+                int d = Math.Abs(p.X - m.X) + Math.Abs(p.Y - m.Y);
+                if (d < nearest) nearest = d;
+            }
+            if (nearest > MonsterWakeRadius) continue;
+            ulong period = (ulong)(nearest <= def.Aggro ? def.ActTicks : def.ActTicks * 2);
+            if ((tick + m.Id) % period != 0) continue;
+            MonsterAct(ctx, cfg, m, occupied, players, now);
+        }
+
+        // Keep the population up. The row count comes from the table itself, not a scan.
+        if (ctx.Db.monster.Count < MonsterTarget && tick % 3 == 0)
             TrySpawnMonster(ctx, cfg, occupied, players);
 
         // Natural regeneration — much faster inside town.

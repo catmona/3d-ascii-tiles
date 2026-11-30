@@ -258,7 +258,10 @@ public static partial class Module
 
         var pos = Pos(ctx, p);
         var hit = new List<Monster>();
-        foreach (var m in ctx.Db.monster.Iter())
+        // Only the columns the sweep can reach, through the x index (a full scan read all 400 rows per swing).
+        int reach = (int)MathF.Ceiling(SweepReach);
+        int px = (int)MathF.Round(pos.X);
+        foreach (var m in ctx.Db.monster.X.Filter((px - reach, px + reach)))
         {
             float dx = m.X - pos.X, dy = m.Y - pos.Y;
             float d = MathF.Sqrt(dx * dx + dy * dy);
