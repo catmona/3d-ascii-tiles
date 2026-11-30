@@ -271,6 +271,9 @@ export function startGame() {
     }
 
     let lastTime = performance.now()
+    /** How far ahead of the @ the camera looks, in tiles. */
+    const lead = { x: 0, y: 0 }
+    const LEAD_RATE = 2.5
 
     function gameLoop(currentTime: number) {
         // Schedule first: one bad frame must not stop the game for good.
@@ -306,7 +309,13 @@ export function startGame() {
         const ground = map.HeightAt(p.x, p.y)
         const camera = renderer.Camera
         camera.Control(input, deltaTime)
-        camera.Follow(new Vector3(p.x, p.y, ground), deltaTime, (x, y) => map.HeightAt(x, y))
+        // Lead the @ a little the way it's walking (more at a sprint), so you see
+        // where you're going; it eases in and settles back when you stop
+        const reach = walking ? (input.keys.has('shift') ? 5 : 2) * Math.min(2, Math.max(0.5, camera.zoom / 60)) : 0
+        const settle = 1 - Math.exp((-LEAD_RATE * deltaTime) / 1000)
+        lead.x += (heading.x * reach - lead.x) * settle
+        lead.y += (heading.y * reach - lead.y) * settle
+        camera.Follow(new Vector3(p.x + lead.x, p.y + lead.y, ground), deltaTime, (x, y) => map.HeightAt(x, y))
         renderer.lighting.lantern.position = new Vector3(p.x, p.y, ground + 1)
         renderer.sky.Advance(deltaTime, false)
 
