@@ -30,7 +30,6 @@ export function updateNameplates() {
     if (!root) return
     const seen = new Set<number>()
     const now = performance.now()
-    const t = renderer.map.tileSize * renderer.Camera.zoom.data
     const cam = renderer.Camera.transform.data.position
 
     for (const e of renderer.entities) {
@@ -41,12 +40,13 @@ export function updateNameplates() {
         const isEnemy = e instanceof Enemy
         if (!isPlayer && !(isEnemy && e.hp < e.maxHp)) continue
 
-        const z = renderer.map.heightAt(p.x, p.y) + 0.5 + e.lift + e.scale * 1.1
+        // Just above the top of the glyph (see Renderer.standZ)
+        const z = renderer.map.HeightAt(p.x, p.y) + 0.5 + e.lift + e.scale * 1.4
         const s = renderer.project(p.x, p.y, z)
         if (!s.visible) continue
         seen.add(e.id)
         const d = el(e.id)
-        d.style.transform = `translate3d(${s.x.toFixed(1)}px, ${(s.y - t * 0.2).toFixed(1)}px, 0) translate(-50%, -100%)`
+        d.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -100%)`
 
         const [bubble, name, hp] = d.children
         if (isPlayer) {

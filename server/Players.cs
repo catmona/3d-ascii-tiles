@@ -25,15 +25,14 @@ public static partial class Module
     [Reducer(ReducerKind.Init)]
     public static void Init(ReducerContext ctx)
     {
-        uint seed = (uint)ctx.Rng.Next();
         ctx.Db.world_config.Insert(new WorldConfig
         {
             Id = 0,
             Width = WorldWidth,
             Height = WorldHeight,
-            Seed = seed,
-            SpawnX = WorldWidth / 2,
-            SpawnY = WorldHeight / 2,
+            Seed = WorldSeed,
+            SpawnX = WorldSpawnX,
+            SpawnY = WorldSpawnY,
             SafeRadius = SafeRadius,
             CreatedAt = ctx.Timestamp,
         });
@@ -48,13 +47,13 @@ public static partial class Module
         {
             ScheduledAt = new ScheduleAt.Interval(TimeSpan.FromMilliseconds(TickMillis)),
         });
-        Log.Info($"World created with map seed {seed}");
+        Log.Info($"World created with map seed {WorldSeed}");
     }
 
     [Reducer(ReducerKind.ClientConnected)]
     public static void ClientConnected(ReducerContext ctx)
     {
-        var cfg = Config(ctx);
+        var cfg = SyncWorldConfig(ctx);
         var p = ctx.Db.player.Identity.Find(ctx.Sender);
         if (p is not null)
         {

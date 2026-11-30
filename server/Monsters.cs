@@ -51,7 +51,8 @@ public static partial class Module
     {
         for (int attempt = 0; attempt < 12; attempt++)
         {
-            int x = ctx.Rng.Next(2, WorldWidth - 2), y = ctx.Rng.Next(2, WorldHeight - 2);
+            int x = ctx.Rng.Next(Math.Max(2, cfg.SpawnX - MonsterRange), Math.Min(WorldWidth - 2, cfg.SpawnX + MonsterRange));
+            int y = ctx.Rng.Next(Math.Max(2, cfg.SpawnY - MonsterRange), Math.Min(WorldHeight - 2, cfg.SpawnY + MonsterRange));
             if (Math.Max(Math.Abs(x - cfg.SpawnX), Math.Abs(y - cfg.SpawnY)) <= cfg.SafeRadius + 6) continue;
             if (occupied.Contains(Key(x, y))) continue;
             bool nearPlayer = false;

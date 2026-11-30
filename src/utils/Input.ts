@@ -1,20 +1,25 @@
-import { renderer } from '../render/Renderer'
-
 function typing(target: EventTarget | null) {
     const el = (target ?? document.activeElement) as HTMLElement | null
     return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 }
 
+// Pixels of wheel scroll that zoom the camera as far as one pinch to `factor` would
+// (the camera zooms by exp(wheel * 0.0015), see Camera.Control)
+const WHEEL_PER_ZOOM = 1 / 0.0015
+
 /**
- * Keyboard, mouse and touch input for the game canvas.
- *  - keys: held keys (lower-case), ignored while typing in chat
- *  - mouse: right/middle-drag (or shift-drag) rotates + tilts the camera, wheel zooms, click = tap
- *  - touch: one-finger drag rotates/tilts, pinch zooms, tap = walk to / inspect a tile
+ * Keyboard, mouse and touch input for the game canvas. Collects raw input as it
+ * arrives; the game reads it once per frame, then calls EndFrame.
+ *  - keys: held keys (lower-case), ignored while typing in chat; pressed: went down this frame
+ *  - mouse: drag orbits and tilts the camera, wheel zooms (shift+wheel: lens), click = tap
+ *  - touch: one-finger drag orbits, pinch zooms, tap = walk to / inspect a tile
  *  - virtual: direction from the on-screen D-pad
  */
 export class InputController {
     public keys = new Set<string>()
-    public sensitivity = 0.006
+    public pressed = new Set<string>()
+    public drag = { x: 0, y: 0 } // pointer movement this frame while dragging
+    public wheel = 0 // scroll this frame
     /** Direction keys in press order; the most recent one wins. */
     public dirStack: string[] = []
     /** On-screen D-pad direction [forward, right], or null. */
@@ -49,6 +54,7 @@ export class InputController {
             if (this.held.has(e.code) || this.keys.has(k)) return
             this.held.set(e.code, k)
             this.keys.add(k)
+            this.pressed.add(k)
             if (k in InputController.DIRS) this.dirStack.push(k)
             this.onPress?.(k, e)
         })
@@ -68,7 +74,8 @@ export class InputController {
             'wheel',
             (e) => {
                 e.preventDefault()
-                this.zoom(e.deltaY > 0 ? 1 / 1.1 : 1.1)
+                // Browsers report shift+scroll as horizontal scrolling
+                this.wheel += e.deltaY || e.deltaX
             },
             { passive: false }
         )
@@ -96,10 +103,10 @@ export class InputController {
                 this.pinchDist = d
                 return
             }
-            // Mouse: drag with right/middle button or shift. Touch: any one-finger drag.
-            const rotating = e.pointerType !== 'mouse' || (e.buttons & 6) !== 0 || e.shiftKey
-            if (rotating && this.dragged) {
-                renderer.Camera.transform.data.rotate(dx * this.sensitivity, dy * this.sensitivity * 0.7)
+            // Any drag past the tap threshold orbits the camera (and is then not a tap)
+            if (this.dragged) {
+                this.drag.x += dx
+                this.drag.y += dy
             }
         })
         const end = (e: PointerEvent) => {
@@ -118,9 +125,9 @@ export class InputController {
         return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0
     }
 
+    /** Zoom in (factor > 1) or out, as a pinch or the +/- buttons do. */
     public zoom(factor: number) {
-        const z = renderer.Camera.zoom
-        z.data = Math.max(0.6, Math.min(3, z.data * factor))
+        this.wheel -= Math.log(factor) * WHEEL_PER_ZOOM
     }
 
     private release(k: string) {
@@ -142,6 +149,13 @@ export class InputController {
             if (this.keys.has(k)) return InputController.DIRS[k]
         }
         return this.virtual
+    }
+
+    public EndFrame() {
+        this.pressed.clear()
+        this.drag.x = 0
+        this.drag.y = 0
+        this.wheel = 0
     }
 }
 

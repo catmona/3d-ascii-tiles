@@ -166,14 +166,13 @@ class Server {
         const db = conn.db
         const map = renderer.map
 
-        // The map is the procedural TileMap, generated locally from the server's seed.
+        // The world is grown once from a fixed seed (baking it into the GPU takes a few
+        // seconds), so the server's world_config has to describe that same world.
         const loadConfig = () => {
             const cfg = db.worldConfig.id.find(0)
             if (!cfg) return
             if (map.seed !== cfg.seed || map.mapWidth !== cfg.width || map.mapHeight !== cfg.height) {
-                map.mapWidth = cfg.width
-                map.mapHeight = cfg.height
-                map.generate(cfg.seed)
+                console.warn(`server world ${cfg.width}x${cfg.height} seed ${cfg.seed} differs from the client's ${map.mapWidth}x${map.mapHeight} seed ${map.seed}`)
             }
             this.spawn = { x: cfg.spawnX, y: cfg.spawnY, safeRadius: cfg.safeRadius }
         }
@@ -225,7 +224,7 @@ class Server {
             else return // don't replay old effects on join
             const style = FX_STYLES[fx.kind]
             if (!style || (style.personal && fx.source !== this.myHex)) return
-            effects.spawn(fx.text, style.color, fx.x, fx.y, map.heightAt(fx.x, fx.y) + 1.5, style.scale, style.life)
+            effects.spawn(fx.text, style.color, fx.x, fx.y, 1.8, style.scale, style.life)
             if (fx.kind === 0) {
                 const e = this.enemyAt.get(this.key(fx.x, fx.y))
                 if (e) e.flash = 1

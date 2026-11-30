@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { renderer } from '../render/Renderer'
+import { formatClock, partOfDay } from '../render/Sky'
 import { FPS, game } from '../core/Game'
 import { server } from '../net/Server'
 import { useSignal } from './useSignal'
@@ -24,6 +25,7 @@ function Debug() {
     const [fps, setFps] = useState(FPS.data)
     const [drawCalls, setDrawCalls] = useState(renderer.draws.data)
     const [open, setOpen] = useState(false)
+    const clock = useSignal(renderer.sky.clock)
 
     useEffect(() => {
         let last = 0
@@ -47,6 +49,9 @@ function Debug() {
     return (
         <button className="pointer-events-auto block text-left text-[10px] leading-4 text-white/40" onClick={() => setOpen((o) => !o)}>
             <div>{fps.toFixed(0)} fps</div>
+            <div>
+                {formatClock(clock)} · {partOfDay(clock)}
+            </div>
             {open && (
                 <>
                     <div>
@@ -54,7 +59,7 @@ function Debug() {
                     </div>
                     <div>rot {((t.rotation * 180) / Math.PI).toFixed(0)}°</div>
                     <div>pitch {((t.pitch * 180) / Math.PI).toFixed(0)}°</div>
-                    <div>quads {drawCalls}</div>
+                    <div>draws {drawCalls}</div>
                 </>
             )}
         </button>

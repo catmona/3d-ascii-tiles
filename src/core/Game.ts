@@ -2,7 +2,7 @@ import { renderer } from '../render/Renderer'
 import { input, InputController } from '../utils/Input'
 import { Signal } from '../utils/Signal'
 import { FrameTimer, Repeater } from '../utils/Timing'
-import { damp } from '../utils/Math'
+import { Vector3 } from './Types'
 import { server } from '../net/Server'
 import { ACTION_REPEAT_MS, IS_TOUCH, MOVE_REPEAT_MS } from '../data/constants'
 import { findPath, reconcile, stepOutcome, type MoveEnv, type PendingMove } from './Movement'
@@ -94,9 +94,8 @@ export function startGame() {
                 me.target = null
                 me.SetTarget(row.x, row.y)
             }
-            const cam = renderer.Camera.transform.data.position
-            cam.x = row.x
-            cam.y = row.y
+            // Cut straight to the player rather than sweeping across the world
+            renderer.Camera.transform.data.position = new Vector3(row.x, row.y, renderer.map.HeightAt(row.x, row.y))
             return
         }
         pending = r.pending
@@ -239,24 +238,17 @@ export function startGame() {
             if (!path.length) pathTarget = null
         }
 
-        // camera keys + follow
-        const tr = renderer.Camera.transform.data
-        if (input.keys.has('q')) tr.rotate(-1.8 * (deltaTime / 1000), 0)
-        if (input.keys.has('e')) tr.rotate(1.8 * (deltaTime / 1000), 0)
-        if (input.keys.has('pageup')) tr.rotate(0, -1.0 * (deltaTime / 1000))
-        if (input.keys.has('pagedown')) tr.rotate(0, 1.0 * (deltaTime / 1000))
+        // Camera: drag / wheel / Q E R F steer it, and it follows the @ (or idles over
+        // the castle while connecting). The @ carries the lantern.
+        const map = renderer.map
         const me = server.localPlayer
-        if (me && placed) {
-            const p = me.transform.data.position
-            const k = damp(10, deltaTime)
-            tr.position.x += (p.x - tr.position.x) * k
-            tr.position.y += (p.y - tr.position.y) * k
-        } else if (renderer.map.seed === null) {
-            // drift over the backdrop meadow while connecting
-            tr.position.x = 200 + Math.sin(now / 9000) * 40
-            tr.position.y = 200 + Math.cos(now / 14000) * 60
-            tr.rotation = Math.sin(now / 12000) * 0.4
-        }
+        const p = me && placed ? me.transform.data.position : map.spawn
+        const ground = map.HeightAt(p.x, p.y)
+        const camera = renderer.Camera
+        camera.Control(input, deltaTime)
+        camera.Follow(new Vector3(p.x, p.y, ground), deltaTime, (x, y) => map.HeightAt(x, y))
+        renderer.lighting.lantern.position = new Vector3(p.x, p.y, ground + 1)
+        renderer.sky.Advance(deltaTime, false)
 
         game.predicted = { x: predX, y: predY }
 
@@ -265,6 +257,7 @@ export function startGame() {
         renderer.markers = []
         if (placed) renderer.markers.push({ x: predX + fx, y: predY + fy, color: '#ffd43b' })
         if (pathTarget) renderer.markers.push({ x: pathTarget.x, y: pathTarget.y, color: '#7CFC00' })
+        input.EndFrame()
     }
 
     // Handle for debugging in the console and for the end-to-end test.
