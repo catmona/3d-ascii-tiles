@@ -34,14 +34,16 @@ import {
 } from "@clockworklabs/spacetimedb-sdk";
 
 // Import and reexport all reducer arg types
+import { Attack } from "./attack_reducer.ts";
+export { Attack };
 import { ClientConnected } from "./client_connected_reducer.ts";
 export { ClientConnected };
 import { ClientDisconnected } from "./client_disconnected_reducer.ts";
 export { ClientDisconnected };
 import { DrinkPotion } from "./drink_potion_reducer.ts";
 export { DrinkPotion };
-import { Move } from "./move_reducer.ts";
-export { Move };
+import { MoveTo } from "./move_to_reducer.ts";
+export { MoveTo };
 import { SendMessage } from "./send_message_reducer.ts";
 export { SendMessage };
 import { SetColor } from "./set_color_reducer.ts";
@@ -60,6 +62,8 @@ import { MonsterTableHandle } from "./monster_table.ts";
 export { MonsterTableHandle };
 import { PlayerTableHandle } from "./player_table.ts";
 export { PlayerTableHandle };
+import { PlayerPosTableHandle } from "./player_pos_table.ts";
+export { PlayerPosTableHandle };
 import { TickScheduleTableHandle } from "./tick_schedule_table.ts";
 export { TickScheduleTableHandle };
 import { WorldClockTableHandle } from "./world_clock_table.ts";
@@ -78,6 +82,8 @@ import { MsgChannel } from "./msg_channel_type.ts";
 export { MsgChannel };
 import { Player } from "./player_type.ts";
 export { Player };
+import { PlayerPos } from "./player_pos_type.ts";
+export { PlayerPos };
 import { TickSchedule } from "./tick_schedule_type.ts";
 export { TickSchedule };
 import { WorldClock } from "./world_clock_type.ts";
@@ -123,6 +129,15 @@ const REMOTE_MODULE = {
         colType: Player.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
       },
     },
+    player_pos: {
+      tableName: "player_pos",
+      rowType: PlayerPos.getTypeScriptAlgebraicType(),
+      primaryKey: "identity",
+      primaryKeyInfo: {
+        colName: "identity",
+        colType: PlayerPos.getTypeScriptAlgebraicType().product.elements[0].algebraicType,
+      },
+    },
     tick_schedule: {
       tableName: "tick_schedule",
       rowType: TickSchedule.getTypeScriptAlgebraicType(),
@@ -152,6 +167,10 @@ const REMOTE_MODULE = {
     },
   },
   reducers: {
+    Attack: {
+      reducerName: "Attack",
+      argsType: Attack.getTypeScriptAlgebraicType(),
+    },
     ClientConnected: {
       reducerName: "ClientConnected",
       argsType: ClientConnected.getTypeScriptAlgebraicType(),
@@ -164,9 +183,9 @@ const REMOTE_MODULE = {
       reducerName: "DrinkPotion",
       argsType: DrinkPotion.getTypeScriptAlgebraicType(),
     },
-    Move: {
-      reducerName: "Move",
-      argsType: Move.getTypeScriptAlgebraicType(),
+    MoveTo: {
+      reducerName: "MoveTo",
+      argsType: MoveTo.getTypeScriptAlgebraicType(),
     },
     SendMessage: {
       reducerName: "SendMessage",
@@ -214,10 +233,11 @@ const REMOTE_MODULE = {
 
 // A type representing all the possible variants of a reducer.
 export type Reducer = never
+| { name: "Attack", args: Attack }
 | { name: "ClientConnected", args: ClientConnected }
 | { name: "ClientDisconnected", args: ClientDisconnected }
 | { name: "DrinkPotion", args: DrinkPotion }
-| { name: "Move", args: Move }
+| { name: "MoveTo", args: MoveTo }
 | { name: "SendMessage", args: SendMessage }
 | { name: "SetColor", args: SetColor }
 | { name: "SetName", args: SetName }
@@ -226,6 +246,22 @@ export type Reducer = never
 
 export class RemoteReducers {
   constructor(private connection: DbConnectionImpl, private setCallReducerFlags: SetReducerFlags) {}
+
+  attack(dirX: number, dirY: number) {
+    const __args = { dirX, dirY };
+    let __writer = new BinaryWriter(1024);
+    Attack.getTypeScriptAlgebraicType().serialize(__writer, __args);
+    let __argsBuffer = __writer.getBuffer();
+    this.connection.callReducer("Attack", __argsBuffer, this.setCallReducerFlags.attackFlags);
+  }
+
+  onAttack(callback: (ctx: ReducerEventContext, dirX: number, dirY: number) => void) {
+    this.connection.onReducer("Attack", callback);
+  }
+
+  removeOnAttack(callback: (ctx: ReducerEventContext, dirX: number, dirY: number) => void) {
+    this.connection.offReducer("Attack", callback);
+  }
 
   onClientConnected(callback: (ctx: ReducerEventContext) => void) {
     this.connection.onReducer("ClientConnected", callback);
@@ -255,20 +291,20 @@ export class RemoteReducers {
     this.connection.offReducer("DrinkPotion", callback);
   }
 
-  move(dx: number, dy: number, seq: number) {
-    const __args = { dx, dy, seq };
+  moveTo(x: number, y: number, seq: number, warp: number) {
+    const __args = { x, y, seq, warp };
     let __writer = new BinaryWriter(1024);
-    Move.getTypeScriptAlgebraicType().serialize(__writer, __args);
+    MoveTo.getTypeScriptAlgebraicType().serialize(__writer, __args);
     let __argsBuffer = __writer.getBuffer();
-    this.connection.callReducer("Move", __argsBuffer, this.setCallReducerFlags.moveFlags);
+    this.connection.callReducer("MoveTo", __argsBuffer, this.setCallReducerFlags.moveToFlags);
   }
 
-  onMove(callback: (ctx: ReducerEventContext, dx: number, dy: number, seq: number) => void) {
-    this.connection.onReducer("Move", callback);
+  onMoveTo(callback: (ctx: ReducerEventContext, x: number, y: number, seq: number, warp: number) => void) {
+    this.connection.onReducer("MoveTo", callback);
   }
 
-  removeOnMove(callback: (ctx: ReducerEventContext, dx: number, dy: number, seq: number) => void) {
-    this.connection.offReducer("Move", callback);
+  removeOnMoveTo(callback: (ctx: ReducerEventContext, x: number, y: number, seq: number, warp: number) => void) {
+    this.connection.offReducer("MoveTo", callback);
   }
 
   sendMessage(text: string) {
@@ -338,14 +374,19 @@ export class RemoteReducers {
 }
 
 export class SetReducerFlags {
+  attackFlags: CallReducerFlags = 'FullUpdate';
+  attack(flags: CallReducerFlags) {
+    this.attackFlags = flags;
+  }
+
   drinkPotionFlags: CallReducerFlags = 'FullUpdate';
   drinkPotion(flags: CallReducerFlags) {
     this.drinkPotionFlags = flags;
   }
 
-  moveFlags: CallReducerFlags = 'FullUpdate';
-  move(flags: CallReducerFlags) {
-    this.moveFlags = flags;
+  moveToFlags: CallReducerFlags = 'FullUpdate';
+  moveTo(flags: CallReducerFlags) {
+    this.moveToFlags = flags;
   }
 
   sendMessageFlags: CallReducerFlags = 'FullUpdate';
@@ -387,6 +428,10 @@ export class RemoteTables {
 
   get player(): PlayerTableHandle {
     return new PlayerTableHandle(this.connection.clientCache.getOrCreateTable<Player>(REMOTE_MODULE.tables.player));
+  }
+
+  get playerPos(): PlayerPosTableHandle {
+    return new PlayerPosTableHandle(this.connection.clientCache.getOrCreateTable<PlayerPos>(REMOTE_MODULE.tables.player_pos));
   }
 
   get tickSchedule(): TickScheduleTableHandle {

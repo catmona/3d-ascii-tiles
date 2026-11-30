@@ -1,4 +1,4 @@
-# Build, test and publish 3D ASCII Tiles.
+# Build, test and publish Wanderers.
 #
 #   every push / PR → typecheck, unit tests, client build, server module build
 #   main only        → publish the server module to SpacetimeDB Maincloud

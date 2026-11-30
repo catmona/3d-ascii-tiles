@@ -1,28 +1,81 @@
 /**
- * Movement rules shared by client-side prediction and tap-to-walk. They mirror the server's
- * `Move` reducer: bumping a monster attacks it, except from inside the safe zone.
+ * Free movement: the @ walks anywhere, fast, relative to the camera, and only monsters stand in
+ * its way (walking into one attacks it). The client moves itself every frame and tells the
+ * server where it got to (`MoveTo`); the server holds everyone to a top speed and echoes each
+ * move's sequence number back, so the client can check its prediction against what was accepted.
  */
-export interface PendingMove {
-    seq: number
-    dx: number
-    dy: number
-    /** performance.now() when it was sent (moves lost to a dropped connection are expired). */
-    at?: number
+
+/** Tiles per second at the default camera distance, and how much faster Shift goes. */
+export const WALK_SPEED = 10
+export const SPRINT = 3
+/** Pulling the camera back speeds the @ up (so it crosses the screen at a similar pace), within these bounds. */
+const ZOOM_SPEED_MIN = 0.5
+const ZOOM_SPEED_MAX = 1.5
+const DEFAULT_ZOOM = 60
+/** Two bodies closer than this on both axes overlap. */
+export const BODY = 0.8
+/** How close a monster must be for a sweep to aim at it, and for a tap-walk to start swinging. */
+export const REACH = 1.6
+/** How far a sweep reaches (the server allows 2.8, the rest is slack for lag). */
+export const SWEEP_REACH = 2.4
+/** How often a moving @ reports its position to the server. */
+export const SEND_MS = 66
+/** A prediction further than this from what the server accepted is replaced by the server's. */
+export const SNAP_TOLERANCE = 0.75
+
+export interface Point {
+    x: number
+    y: number
 }
 
-export interface MoveEnv {
-    walkable(x: number, y: number): boolean
-    occupied(x: number, y: number): boolean
-    /** Whether a player standing here may attack (the server forbids it inside the safe zone). */
-    canAttackFrom?(x: number, y: number): boolean
+/** Top walking speed in tiles per second (the server allows up to 48). */
+export function moveSpeed(sprint: boolean, zoom: number) {
+    const boost = Math.min(ZOOM_SPEED_MAX, Math.max(ZOOM_SPEED_MIN, zoom / DEFAULT_ZOOM))
+    return WALK_SPEED * (sprint ? SPRINT : 1) * boost
 }
 
-export type StepOutcome = 'move' | 'attack' | 'blocked'
+/**
+ * Camera-relative input (forward, right) → a world direction of length ≤ 1, or null.
+ * The camera looks along (-sin yaw, -cos yaw) and its right is (cos yaw, -sin yaw).
+ */
+export function walkDirection(forward: number, right: number, yaw: number): Point | null {
+    const len = Math.hypot(forward, right)
+    if (len < 1e-6) return null
+    const k = Math.min(1, len) / len // diagonals aren't faster; a half-pushed stick is slower
+    const f = forward * k
+    const r = right * k
+    return { x: -Math.sin(yaw) * f + Math.cos(yaw) * r, y: -Math.cos(yaw) * f - Math.sin(yaw) * r }
+}
 
-export function stepOutcome(env: MoveEnv, x: number, y: number, dx: number, dy: number): StepOutcome {
-    if (env.occupied(x + dx, y + dy)) return env.canAttackFrom?.(x, y) === false ? 'blocked' : 'attack'
-    if (env.walkable(x + dx, y + dy)) return 'move'
-    return 'blocked'
+const overlap = (tx: number, ty: number, x: number, y: number) => Math.max(Math.abs(tx - x), Math.abs(ty - y))
+
+/**
+ * Move from `from` by (dx, dy) inside a width × height world, sliding along whatever is in the
+ * way. `at(x, y)` gives the blocker standing on that tile. A blocker only stops movement toward
+ * it, so a monster that steps onto the @ can't pin it in place. `hit` is what the @ walked into.
+ */
+export function slide<T>(from: Point, dx: number, dy: number, at: (x: number, y: number) => T | undefined, width: number, height: number) {
+    let hit: T | null = null
+    const attempt = (mx: number, my: number): Point | null => {
+        const x = Math.min(width - 1, Math.max(0, from.x + mx))
+        const y = Math.min(height - 1, Math.max(0, from.y + my))
+        const cx = Math.round(x)
+        const cy = Math.round(y)
+        for (let ty = cy - 1; ty <= cy + 1; ty++) {
+            for (let tx = cx - 1; tx <= cx + 1; tx++) {
+                const b = at(tx, ty)
+                if (b === undefined) continue
+                const d = overlap(tx, ty, x, y)
+                if (d < BODY && d < overlap(tx, ty, from.x, from.y)) {
+                    hit ??= b
+                    return null
+                }
+            }
+        }
+        return { x, y }
+    }
+    const to = attempt(dx, dy) ?? (dx ? attempt(dx, 0) : null) ?? (dy ? attempt(0, dy) : null) ?? from
+    return { x: to.x, y: to.y, hit }
 }
 
 /** u32 sequence comparison that survives wrap-around. */
@@ -30,69 +83,33 @@ export function seqAfter(a: number, b: number) {
     return ((a - b) | 0) > 0
 }
 
-/** Drop moves the server has processed and replay the rest on top of its position. */
-export function reconcile(env: MoveEnv, serverX: number, serverY: number, ackSeq: number, pending: PendingMove[]) {
-    const remaining = pending.filter((m) => seqAfter(m.seq, ackSeq))
-    let x = serverX
-    let y = serverY
-    for (const m of remaining) {
-        if (stepOutcome(env, x, y, m.dx, m.dy) === 'move') {
-            x += m.dx
-            y += m.dy
-        }
-    }
-    return { x, y, pending: remaining }
-}
+/** Remembers where each move sent to the server put the @, to check against what the server accepted. */
+export class MoveLog {
+    public seq = 0
+    private sent: Array<{ seq: number; x: number; y: number }> = []
 
-/**
- * Breadth-first path of cardinal steps from (sx,sy) to (tx,ty). If the target itself can't be
- * stood on (a monster, a tree) the path ends next to it so the final step bumps it.
- */
-export function findPath(env: MoveEnv, sx: number, sy: number, tx: number, ty: number, maxRadius = 40): Array<[number, number]> | null {
-    if (sx === tx && sy === ty) return []
-    if (Math.abs(tx - sx) > maxRadius || Math.abs(ty - sy) > maxRadius) return null
-    const size = maxRadius * 2 + 1
-    const prev = new Int32Array(size * size).fill(-1)
-    const idx = (x: number, y: number) => (y - sy + maxRadius) * size + (x - sx + maxRadius)
-    const queue: number[] = [sx, sy]
-    prev[idx(sx, sy)] = idx(sx, sy)
-    const dirs = [
-        [0, -1],
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-    ]
-    for (let head = 0; head < queue.length; head += 2) {
-        const x = queue[head]
-        const y = queue[head + 1]
-        for (const [dx, dy] of dirs) {
-            const nx = x + dx
-            const ny = y + dy
-            if (Math.abs(nx - sx) > maxRadius || Math.abs(ny - sy) > maxRadius) continue
-            const i = idx(nx, ny)
-            if (prev[i] !== -1) continue
-            const isTarget = nx === tx && ny === ty
-            if (!isTarget && !env.walkable(nx, ny)) continue
-            if (!isTarget && env.occupied(nx, ny)) continue
-            prev[i] = idx(x, y)
-            if (isTarget) {
-                const path: Array<[number, number]> = []
-                let cur = i
-                let cx = nx
-                let cy = ny
-                while (cur !== idx(sx, sy)) {
-                    const p = prev[cur]
-                    const px = (p % size) - maxRadius + sx
-                    const py = Math.floor(p / size) - maxRadius + sy
-                    path.push([cx - px, cy - py])
-                    cur = p
-                    cx = px
-                    cy = py
-                }
-                return path.reverse()
-            }
-            queue.push(nx, ny)
-        }
+    /** A move to (x, y) is being sent: its sequence number. */
+    public record(x: number, y: number) {
+        this.seq = (this.seq + 1) >>> 0
+        this.sent.push({ seq: this.seq, x, y })
+        if (this.sent.length > 64) this.sent.shift()
+        return this.seq
     }
-    return null
+
+    /**
+     * The server has processed move `seq` and put the @ at (x, y). True when the prediction for
+     * that move was off (the server held the @ back), so the client should take the server's word.
+     * Moves the log doesn't know (sent before a reset) never count as wrong.
+     */
+    public check(seq: number, x: number, y: number) {
+        while (this.sent.length && seqAfter(seq, this.sent[0].seq)) this.sent.shift()
+        const m = this.sent[0]
+        if (!m || m.seq !== seq) return false
+        this.sent.shift()
+        return Math.hypot(m.x - x, m.y - y) > SNAP_TOLERANCE
+    }
+
+    public clear() {
+        this.sent = []
+    }
 }

@@ -23,6 +23,8 @@ export abstract class Entity {
     public target: Vector3 | null = null
     /** Interpolation speed toward `target`. */
     public glide = 18
+    /** A new target further than this (in tiles, |dx|+|dy|) is a teleport: jump, don't glide. */
+    public snapDistance = 4
 
     public constructor(position: Vector3 = Vector3.Zero) {
         this.id = -1 // Placeholder for ID, should be set by the entity manager
@@ -51,7 +53,7 @@ export abstract class Entity {
     /** Set the server position: glide there, or snap if it's a teleport. */
     public SetTarget(x: number, y: number) {
         const p = this.transform.data.position
-        if (!this.target || Math.abs(p.x - x) + Math.abs(p.y - y) > 4) {
+        if (!this.target || Math.abs(p.x - x) + Math.abs(p.y - y) > this.snapDistance) {
             p.x = x
             p.y = y
         }

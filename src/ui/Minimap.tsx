@@ -71,7 +71,7 @@ export default function Minimap() {
             ctx.strokeRect((server.spawn.x - r - ox) * s, (server.spawn.y - r - oy) * s, (2 * r + 1) * s, (2 * r + 1) * s)
             dot(cx, cy, '#000', Math.max(7, s * 2.6))
             dot(cx, cy, Math.floor(now / 400) % 2 ? '#ffffff' : '#7CFC00', Math.max(5, s * 2))
-            if (coordRef.current) coordRef.current.textContent = `${cx}, ${cy}`
+            if (coordRef.current) coordRef.current.textContent = `${Math.round(cx)}, ${Math.round(cy)}`
         }
         raf = requestAnimationFrame(draw)
         return () => cancelAnimationFrame(raf)

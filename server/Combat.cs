@@ -26,7 +26,7 @@ public static partial class Module
         return crit ? dmg * 2 : dmg;
     }
 
-    /// <summary>Player hits a monster (bump attack).</summary>
+    /// <summary>Player hits a monster (one target of a sweep). Caller persists the player.</summary>
     public static void PlayerAttack(ReducerContext ctx, Player p, Monster m)
     {
         if (ctx.Rng.NextDouble() < 0.1)
@@ -111,8 +111,7 @@ public static partial class Module
         p.Deaths++;
         p.Hp = p.MaxHp;
         var (sx, sy) = SpawnPoint(ctx, cfg);
-        p.X = sx;
-        p.Y = sy;
+        WarpTo(ctx, p, sx, sy);
         SystemMessage(ctx, lost > 0
             ? $"{p.Name} was slain by {killer} and dropped {lost} gold."
             : $"{p.Name} was slain by {killer}.");

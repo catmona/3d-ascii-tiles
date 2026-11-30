@@ -1,4 +1,4 @@
-# 3D ASCII Tiles
+# Wanderers
 
 A browser-based 3D isometric renderer that displays ASCII characters as textured tiles in a WebGL-powered world — now a
 **multiplayer game**: everyone online walks the same procedurally generated field of characters as an `@`, fights the
@@ -27,9 +27,10 @@ Open `http://localhost:5173`. Open a second window (or a private one) to get a s
 
 | Desktop | Phone | Action |
 |---------|-------|--------|
-| `W / A / S / D`, arrows | D-pad | Move (relative to the camera) |
-| click a tile | tap a tile | Walk there / attack the monster there |
-| walk into a monster | | Attack |
+| `W / A / S / D`, arrows | D-pad | Move freely (relative to the camera), 10 tiles/s |
+| `Shift` | | Sprint (3x) |
+| click the ground | tap the ground | Walk there / up to the monster there and fight it |
+| `Space` (hold), walk into a monster | sweep button (hold) | Sweep: hits every monster in a wide arc in front of you |
 | `Q / E`, right-drag | one-finger drag | Rotate the camera (drag up/down tilts) |
 | mouse wheel, `+ / -` | pinch | Zoom |
 | `H` | `!` button | Drink a potion |

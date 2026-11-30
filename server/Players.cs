@@ -2,23 +2,15 @@ using SpacetimeDB;
 
 public static partial class Module
 {
-    /// <summary>Sustained pace: one step per 130ms (the client sends one per 140ms).</summary>
-    const long MoveIntervalMicros = 130_000;
-    /// <summary>How far ahead of the sustained pace a burst may run — absorbs network jitter / TCP bunching without raising the top speed.</summary>
-    const long MoveBurstMicros = 2 * MoveIntervalMicros;
-    const long ActionIntervalMicros = 260_000; // attack cooldown
-
-    /// <summary>
-    /// Rate limit for steps (GCRA). <see cref="Player.LastMoveMicros"/> holds the theoretical time the
-    /// next step is due; a step is allowed while that is at most <see cref="MoveBurstMicros"/> in the future.
-    /// </summary>
-    static bool TryTakeStep(Player p, long now)
-    {
-        long due = Math.Max(p.LastMoveMicros, now);
-        if (due - now > MoveBurstMicros) return false;
-        p.LastMoveMicros = due + MoveIntervalMicros;
-        return true;
-    }
+    /// <summary>Top speed in tiles per second (the client sprints at up to 45).</summary>
+    const float MaxSpeed = 48f;
+    /// <summary>Seconds of travel a player may bank — absorbs network jitter without raising the top speed.</summary>
+    const float BurstSeconds = 0.6f;
+    /// <summary>How far a sweep reaches (the client draws it at 2.4; the rest is slack for lag).</summary>
+    const float SweepReach = 2.8f;
+    /// <summary>A sweep covers 220°: everything up to 110° either side of where it's aimed.</summary>
+    const float SweepHalfAngleCos = -0.342f;
+    const long ActionIntervalMicros = 220_000; // sweep cooldown
 
     // ───────────────────────────── lifecycle ─────────────────────────────
 
@@ -61,6 +53,7 @@ public static partial class Module
             p.Online = true;
             p.LastSeen = ctx.Timestamp;
             ctx.Db.player.Identity.Update(p);
+            Pos(ctx, p);
             if (!was) SystemMessage(ctx, $"{p.Name} has returned.");
             return;
         }
@@ -84,6 +77,7 @@ public static partial class Module
             LastSeen = ctx.Timestamp,
             CreatedAt = ctx.Timestamp,
         });
+        Pos(ctx, ctx.Db.player.Identity.Find(ctx.Sender)!);
         SystemMessage(ctx, $"{name} has entered the world for the first time.");
     }
 
@@ -167,47 +161,103 @@ public static partial class Module
 
     // ───────────────────────────── movement ─────────────────────────────
 
+    /// <summary>The player's exact position, created from their tile the first time it's needed.</summary>
+    static PlayerPos Pos(ReducerContext ctx, Player p)
+    {
+        var pos = ctx.Db.player_pos.Identity.Find(p.Identity);
+        if (pos is not null) return pos;
+        return ctx.Db.player_pos.Insert(new PlayerPos { Identity = p.Identity, X = p.X, Y = p.Y });
+    }
+
+    /// <summary>The server moves a player (respawn). Moves the client sent from the old spot are dropped. Caller persists <paramref name="p"/>.</summary>
+    public static void WarpTo(ReducerContext ctx, Player p, int x, int y)
+    {
+        p.X = x;
+        p.Y = y;
+        var pos = Pos(ctx, p);
+        pos.X = x;
+        pos.Y = y;
+        pos.Warp++;
+        ctx.Db.player_pos.Identity.Update(pos);
+    }
+
     /// <summary>
-    /// One cardinal step. Bumping into a monster attacks it.
-    /// <paramref name="seq"/> is echoed into <see cref="Player.MoveSeq"/> so the client can reconcile its prediction.
+    /// The client walked to (x, y). The server takes it as far as the player's travel budget allows,
+    /// so nobody outruns <see cref="MaxSpeed"/>. <paramref name="seq"/> is echoed back for reconciling;
+    /// a <paramref name="warp"/> older than the server's means the move predates a respawn and is ignored.
     /// </summary>
     [Reducer]
-    public static void Move(ReducerContext ctx, int dx, int dy, uint seq)
+    public static void MoveTo(ReducerContext ctx, float x, float y, uint seq, uint warp)
     {
         var p = Me(ctx);
+        var pos = Pos(ctx, p);
+        if (warp != pos.Warp || p.Hp <= 0 || !float.IsFinite(x) || !float.IsFinite(y)) return;
+
         long now = ctx.Timestamp.MicrosecondsSinceUnixEpoch;
-        p.MoveSeq = seq;
+        float dt = Math.Clamp((now - pos.LastMicros) / 1e6f, 0f, BurstSeconds);
+        pos.Budget = Math.Min(MaxSpeed * BurstSeconds, pos.Budget + MaxSpeed * dt);
+        pos.LastMicros = now;
 
-        if (Math.Abs(dx) + Math.Abs(dy) != 1 || p.Hp <= 0)
+        float dx = Math.Clamp(x, 0f, WorldWidth - 1) - pos.X;
+        float dy = Math.Clamp(y, 0f, WorldHeight - 1) - pos.Y;
+        float d = MathF.Sqrt(dx * dx + dy * dy);
+        if (d > pos.Budget)
         {
-            ctx.Db.player.Identity.Update(p);
-            return;
+            float k = pos.Budget / d;
+            dx *= k;
+            dy *= k;
+            d = pos.Budget;
         }
+        pos.Budget -= d;
+        pos.X += dx;
+        pos.Y += dy;
+        pos.Seq = seq;
+        ctx.Db.player_pos.Identity.Update(pos);
 
-        p.Facing = (byte)(dy < 0 ? 0 : dx > 0 ? 1 : dy > 0 ? 2 : 3);
-        int nx = p.X + dx, ny = p.Y + dy;
+        // The tile row only changes when the player crosses into another tile.
+        int tx = (int)MathF.Floor(pos.X + 0.5f), ty = (int)MathF.Floor(pos.Y + 0.5f); // rounds like JS Math.round
+        if (tx != p.X || ty != p.Y)
+        {
+            p.Facing = Facing(tx - p.X, ty - p.Y);
+            p.X = tx;
+            p.Y = ty;
+            ctx.Db.player.Identity.Update(p);
+        }
+    }
 
-        Monster? monster = null;
+    static byte Facing(float dx, float dy) =>
+        (byte)(Math.Abs(dx) >= Math.Abs(dy) ? (dx > 0 ? 1 : 3) : (dy < 0 ? 0 : 2));
+
+    /// <summary>
+    /// A wide sweep toward (dirX, dirY): hits every monster within <see cref="SweepReach"/> whose
+    /// direction is within <see cref="SweepHalfAngleCos"/> of it (anything hugging the player is hit
+    /// whatever its side). Quietly does nothing while on cooldown or in the safe zone.
+    /// </summary>
+    [Reducer]
+    public static void Attack(ReducerContext ctx, float dirX, float dirY)
+    {
+        var p = Me(ctx);
+        float len = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        if (p.Hp <= 0 || !float.IsFinite(len) || len < 1e-4f) return;
+        dirX /= len;
+        dirY /= len;
+        long now = ctx.Timestamp.MicrosecondsSinceUnixEpoch;
+        // Monsters can't fight back into the safe zone, so you can't fight out of it either.
+        if (now - p.LastActionMicros < ActionIntervalMicros || InSafeZone(Config(ctx), p.X, p.Y)) return;
+        p.LastActionMicros = now;
+        p.Facing = Facing(dirX, dirY);
+
+        var pos = Pos(ctx, p);
+        var hit = new List<Monster>();
         foreach (var m in ctx.Db.monster.Iter())
-            if (m.X == nx && m.Y == ny) { monster = m; break; }
-
-        if (monster is not null)
         {
-            // Monsters can't fight back into the safe zone, so you can't fight out of it either.
-            if (now - p.LastActionMicros >= ActionIntervalMicros && !InSafeZone(Config(ctx), p.X, p.Y))
-            {
-                p.LastActionMicros = now;
-                PlayerAttack(ctx, p, monster);
-            }
-            ctx.Db.player.Identity.Update(p);
-            return;
+            float dx = m.X - pos.X, dy = m.Y - pos.Y;
+            float d = MathF.Sqrt(dx * dx + dy * dy);
+            if (d > SweepReach) continue;
+            if (d > 1.1f && (dx * dirX + dy * dirY) / d < SweepHalfAngleCos) continue;
+            hit.Add(m);
         }
-
-        if (InBounds(nx, ny) && TryTakeStep(p, now))
-        {
-            p.X = nx;
-            p.Y = ny;
-        }
+        foreach (var m in hit) PlayerAttack(ctx, p, m);
         ctx.Db.player.Identity.Update(p);
     }
 

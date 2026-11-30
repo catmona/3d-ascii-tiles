@@ -1,7 +1,7 @@
 using SpacetimeDB;
 
 /// <summary>
-/// 3D ASCII Tiles — the multiplayer server (SpacetimeDB module).
+/// The multiplayer server (SpacetimeDB module).
 /// Every table, reducer and helper lives in this partial class, split across files by topic:
 ///   Tables.cs   schema
 ///   World.cs    world size, map seed, bounds
@@ -62,6 +62,7 @@ public static partial class Module
         public string Color = "#ffffff";
         public bool Online;
 
+        /// <summary>The tile the player stands on (<see cref="PlayerPos"/> rounded) — what monsters and the safe zone go by.</summary>
         public int X;
         public int Y;
         /// <summary>0 = north, 1 = east, 2 = south, 3 = west.</summary>
@@ -78,7 +79,7 @@ public static partial class Module
         public int Kills;
         public int Deaths;
 
-        /// <summary>Last movement sequence number the server processed — lets clients reconcile prediction.</summary>
+        /// <summary>Unused since movement moved to <see cref="PlayerPos"/> (kept: columns can't be dropped without a wipe).</summary>
         public uint MoveSeq;
         public long LastMoveMicros;
         public long LastActionMicros;
@@ -86,6 +87,26 @@ public static partial class Module
         public long LastChatMicros;
         public Timestamp LastSeen;
         public Timestamp CreatedAt;
+    }
+
+    /// <summary>
+    /// Where a player really stands, to a fraction of a tile. Players move freely; the client sends
+    /// where it walked to (<see cref="Module.MoveTo"/>) and the server holds it to a top speed.
+    /// </summary>
+    [Table(Name = "player_pos", Public = true)]
+    public partial class PlayerPos
+    {
+        [PrimaryKey]
+        public Identity Identity;
+        public float X;
+        public float Y;
+        /// <summary>Last MoveTo sequence number processed — lets the client check its prediction.</summary>
+        public uint Seq;
+        /// <summary>Bumped whenever the server moves the player itself (respawn); moves sent before that are dropped.</summary>
+        public uint Warp;
+        /// <summary>Tiles the player may still travel right now (refills at the top speed).</summary>
+        public float Budget;
+        public long LastMicros;
     }
 
     [Table(Name = "monster", Public = true)]

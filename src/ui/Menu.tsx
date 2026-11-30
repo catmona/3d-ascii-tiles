@@ -5,13 +5,12 @@ import { PLAYER_COLORS } from '../data/entities'
 import { IS_TOUCH, STDB_MODULE } from '../data/constants'
 import { useSignal } from './useSignal'
 
-export const LOGO = `▄▀█ █▀ █▀▀ █ █   ▀█▀ █ █   █▀▀ █▀
-█▀█ ▄█ █▄▄ █ █    █  █ █▄▄ ██▄ ▄█`
+export const LOGO = `█ █ █ ▄▀█ █▄ █ █▀▄ █▀▀ █▀█ █▀▀ █▀█ █▀
+▀▄▀▄▀ █▀█ █ ▀█ █▄▀ ██▄ █▀▄ ██▄ █▀▄ ▄█`
 
 function Logo() {
     return (
         <div className="text-center">
-            <div className="text-xs tracking-[0.6em] text-lime-300/70">3 D</div>
             <pre className="logo inline-block text-left text-[13px] leading-[15px] text-lime-300 sm:text-[17px] sm:leading-[19px]">{LOGO}</pre>
             <div className="mt-1 text-xs text-white/50">a shared world made of letters</div>
         </div>
@@ -110,7 +109,7 @@ export function Welcome() {
 const KEYS: Array<[string, string]> = IS_TOUCH
     ? [
           ['D-pad', 'walk (relative to the camera)'],
-          ['tap a tile', 'walk there · tap a monster to attack it'],
+          ['tap the ground', 'walk there · tap a monster to attack it'],
           ['drag', 'rotate + tilt the camera'],
           ['pinch', 'zoom'],
           ['!', 'drink a potion'],
@@ -118,8 +117,9 @@ const KEYS: Array<[string, string]> = IS_TOUCH
       ]
     : [
           ['W A S D / arrows', 'walk (relative to the camera)'],
-          ['click a tile', 'walk there (or attack the monster there)'],
-          ['walk into a monster', 'attack it'],
+          ['Shift', 'sprint'],
+          ['click the ground', 'walk there (or attack the monster there)'],
+          ['Space (hold), walk into a monster', 'sweep: hits everything in front of you'],
           ['Q / E, right-drag', 'rotate camera (drag up/down tilts)'],
           ['wheel, + / −', 'zoom'],
           ['H', 'drink a potion'],

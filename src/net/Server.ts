@@ -1,5 +1,5 @@
 import { Identity } from '@clockworklabs/spacetimedb-sdk'
-import { DbConnection, type ErrorContext, type EventContext, type Message, type Player as PlayerRow, type ReducerEventContext } from '../module_bindings'
+import { DbConnection, type ErrorContext, type EventContext, type Message, type Player as PlayerRow, type PlayerPos, type ReducerEventContext } from '../module_bindings'
 import { STDB_MODULE, STDB_URI, TOKEN_KEY } from '../data/constants'
 import { FX_STYLES } from '../data/effects'
 import { EntityManager } from '../entities/EntityManager'
@@ -43,7 +43,8 @@ class Server {
     private readonly enemyIds = new Map<bigint, number>()
     /** tile key → enemy, for prediction + inspector */
     public readonly enemyAt = new Map<number, Enemy>()
-    public onMyRow: ((row: PlayerRow) => void) | null = null
+    /** The server accepted (or set) the local player's exact position — the game checks its prediction. */
+    public onMyPos: ((pos: PlayerPos) => void) | null = null
     /** Called when connection state is dropped (before reconnecting) so the game can reset prediction. */
     public onReset: (() => void) | null = null
     /** Highest message id that arrived with the initial subscription (history, not news). */
@@ -157,7 +158,7 @@ class Server {
                 this.players.data = new Map(this.players.data)
                 this.messages.data = [...this.messages.data]
             })
-            .subscribe(['SELECT * FROM world_config', 'SELECT * FROM player', 'SELECT * FROM monster', 'SELECT * FROM fx', 'SELECT * FROM message'])
+            .subscribe(['SELECT * FROM world_config', 'SELECT * FROM player', 'SELECT * FROM player_pos', 'SELECT * FROM monster', 'SELECT * FROM fx', 'SELECT * FROM message'])
     }
 
     // ───────────────────────────── tables → engine ─────────────────────────────
@@ -190,6 +191,15 @@ class Server {
             next.delete(hex)
             this.players.data = next
         })
+
+        // Exact positions: the local @ checks its prediction, everyone else glides there.
+        const onPos = (pos: PlayerPos) => {
+            const hex = pos.identity.toHexString()
+            if (hex === this.myHex) this.onMyPos?.(pos)
+            else this.player(hex)?.SetTarget(pos.x, pos.y)
+        }
+        db.playerPos.onInsert((_c, pos) => onPos(pos))
+        db.playerPos.onUpdate((_c, _old, pos) => onPos(pos))
 
         db.monster.onInsert((_c, m) => {
             const e = new Enemy(m.id, m.kind, m.x, m.y)
@@ -252,8 +262,9 @@ class Server {
         const hex = row.identity.toHexString()
         const mine = hex === this.myHex
         let p = this.player(hex)
+        const pos = this.conn?.db.playerPos.identity.find(row.identity)
         if (!p) {
-            p = new Player(hex, row.x, row.y)
+            p = new Player(hex, pos?.x ?? row.x, pos?.y ?? row.y)
             p.isLocal = mine
             this.playerIds.set(hex, this.entities.AddEntity(p))
         }
@@ -266,12 +277,11 @@ class Server {
         p.hp = row.hp
         p.maxHp = row.maxHp
         if (mine) {
-            this.onMyRow?.(row) // the game reconciles prediction and moves the local entity
             if (old && row.deaths > old.deaths) this.died.data = this.died.data + 1
             else if (old && row.hp < old.hp) this.hurt.data = this.hurt.data + 1
             this.me.data = row
-        } else {
-            p.SetTarget(row.x, row.y)
+        } else if (!pos) {
+            p.SetTarget(row.x, row.y) // only until their exact position arrives
         }
         const next = new Map(this.players.data)
         next.set(hex, row)

@@ -27,6 +27,7 @@ export class Player extends Entity {
         this.systems = [SystemType.Physics]
         this.target = new Vector3(x, y, 0)
         this.glide = 22
+        this.snapDistance = 12 // a sprinting player moves ~3 tiles between updates
     }
 
     public Bump(dx: number, dy: number) {

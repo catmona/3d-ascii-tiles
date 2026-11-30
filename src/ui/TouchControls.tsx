@@ -42,7 +42,7 @@ function DPad() {
     )
 }
 
-/** Touch layout: D-pad bottom-left, potion bottom-right. */
+/** Touch layout: D-pad bottom-left, sweep + potion bottom-right. */
 export default function TouchControls() {
     const me = useSignal(server.me)
     return (
@@ -50,7 +50,19 @@ export default function TouchControls() {
             <div className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20">
                 <DPad />
             </div>
-            <div className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-3 z-20">
+            <div className="pointer-events-none fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-3 z-20 flex items-end gap-3">
+                <button
+                    className="action-btn"
+                    aria-label="Sweep"
+                    onPointerDown={() => (input.sweeping = true)}
+                    onPointerUp={() => (input.sweeping = false)}
+                    onPointerCancel={() => (input.sweeping = false)}
+                    onPointerLeave={() => (input.sweeping = false)}
+                    onContextMenu={(e) => e.preventDefault()}
+                >
+                    <span className="text-xl text-sky-200">)</span>
+                    <span>sweep</span>
+                </button>
                 <button className="action-btn" onClick={() => game.drink()} aria-label="Drink potion">
                     <span className="text-xl text-pink-400">!</span>
                     <span>×{me?.potions ?? 0}</span>

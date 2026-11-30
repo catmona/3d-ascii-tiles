@@ -1,25 +1,19 @@
 import { renderer } from '../render/Renderer'
 import { input, InputController } from '../utils/Input'
 import { Signal } from '../utils/Signal'
-import { FrameTimer, Repeater } from '../utils/Timing'
+import { FrameTimer } from '../utils/Timing'
 import { Vector3 } from './Types'
 import { server } from '../net/Server'
-import { ACTION_REPEAT_MS, IS_TOUCH, MOVE_REPEAT_MS } from '../data/constants'
-import { findPath, reconcile, stepOutcome, type MoveEnv, type PendingMove } from './Movement'
+import { ACTION_REPEAT_MS, IS_TOUCH } from '../data/constants'
+import { MoveLog, REACH, SEND_MS, SWEEP_REACH, moveSpeed, slide, walkDirection, type Point } from './Movement'
+import { effects } from '../map/Effects'
 import { updateNameplates } from '../ui/Nameplates'
-import type { Player as PlayerRow } from '../module_bindings'
+import type { Enemy } from '../entities/Enemy'
+import type { PlayerPos } from '../module_bindings'
 
 export const FPS = new Signal<number>(0)
 
-/** Unacknowledged moves older than this were lost (dropped connection) — stop waiting for them. */
-const PENDING_TIMEOUT_MS = 2000
-
-const FACING: Array<[number, number]> = [
-    [0, -1],
-    [1, 0],
-    [0, 1],
-    [-1, 0],
-]
+const held = (...keys: string[]) => keys.some((k) => input.keys.has(k))
 
 export interface Inspect {
     x: number
@@ -36,7 +30,6 @@ export const game = {
     map: new Signal<boolean>(false),
     players: new Signal<boolean>(false),
     chatOpen: new Signal<boolean>(!IS_TOUCH),
-    facing: 2,
     predicted: { x: 0, y: 0 },
     drink() {
         server.conn?.reducers.drinkPotion()
@@ -48,83 +41,144 @@ export function startGame() {
 
     const entityManager = server.entities
     const frameTimer = new FrameTimer(60)
-    const moveRepeat = new Repeater(MOVE_REPEAT_MS)
 
-    // ── local player prediction ──
-    let seq = 0
-    let seqReady = false
-    let pending: PendingMove[] = []
-    let predX = 0
-    let predY = 0
+    // ── the local @: moves itself every frame, the server checks the speed ──
     let placed = false
-    let path: Array<[number, number]> = []
-    let pathTarget: { x: number; y: number } | null = null
+    let pos: Point = { x: 0, y: 0 }
+    /** The server's warp count: moves sent before a respawn carry an old one and are dropped. */
+    let warp = 0
+    const log = new MoveLog()
+    let lastSent: Point = { x: 0, y: 0 }
+    let lastSendAt = 0
+    let nextAttackAt = 0
+    let walking = false
+    /** Where the @ last walked: a sweep with nothing in reach goes this way. */
+    let heading: Point = { x: 0, y: 1 }
+    /** Tap-to-walk: straight there, or up to a monster and hit it until it's gone. */
+    let walkTo: { x: number; y: number; enemy: Enemy | null } | null = null
 
-    const env: MoveEnv = {
-        walkable: (x, y) => renderer.map.inBounds(x, y),
-        occupied: (x, y) => server.enemyAt.has(server.key(x, y)),
-        canAttackFrom: (x, y) => !server.inSafeZone(x, y),
-    }
+    const enemyAt = (x: number, y: number) => server.enemyAt.get(server.key(x, y))
+    const enemyTile = (e: Enemy) => e.target ?? e.transform.data.position
+    const alive = (e: Enemy) => server.entities.Get(e.id) === e
+    const inSafeZone = () => server.inSafeZone(Math.round(pos.x), Math.round(pos.y))
+    const tile = (p: Point) => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
     // A new connection starts from the server's word: forget the old prediction entirely.
     server.onReset = () => {
-        seqReady = false
-        pending = []
-        path = []
-        pathTarget = null
         placed = false
+        walkTo = null
+        log.clear()
     }
 
-    server.onMyRow = (row: PlayerRow) => {
-        if (!seqReady) {
-            seq = row.moveSeq
-            seqReady = true
-        }
-        const me = server.localPlayer
-        const r = reconcile(env, row.x, row.y, row.moveSeq, pending)
-        // Respawn / unstuck / first load: trust the server outright.
-        if (!placed || Math.abs(r.x - predX) + Math.abs(r.y - predY) > 3) {
-            pending = []
-            path = []
-            pathTarget = null
-            predX = row.x
-            predY = row.y
-            placed = true
-            if (me) {
-                me.target = null
-                me.SetTarget(row.x, row.y)
-            }
+    server.onMyPos = (row: PlayerPos) => {
+        const first = !placed
+        const warped = row.warp !== warp
+        // First load, respawn, or the server held the @ back (lag, or too fast): take its word.
+        if (first || warped || log.check(row.seq, row.x, row.y)) {
+            pos = { x: row.x, y: row.y }
+            lastSent = { ...pos }
+            log.clear()
+            walkTo = null
             // Cut straight to the player rather than sweeping across the world
-            renderer.Camera.transform.data.position = new Vector3(row.x, row.y, renderer.map.HeightAt(row.x, row.y))
-            return
+            if (first || warped) renderer.Camera.transform.data.position = new Vector3(row.x, row.y, renderer.map.HeightAt(row.x, row.y))
+            if (first) log.seq = row.seq
+            warp = row.warp
+            placed = true
         }
-        pending = r.pending
-        predX = r.x
-        predY = r.y
-        me?.SetTarget(predX, predY)
     }
 
-    function step(dx: number, dy: number, now: number) {
+    /**
+     * A wide sweep (Space, walking into a monster, or a tapped monster in reach). It's aimed at
+     * `at` if given, else at the nearest monster in reach, else the way the @ is walking; the
+     * server hits everything in a 220° arc.
+     */
+    function sweep(now: number, at?: Enemy | null) {
         const conn = server.conn
-        if (!conn || !placed) return false
-        if (pending.length && now - (pending[0].at ?? now) > PENDING_TIMEOUT_MS) pending = []
-        if (pending.length > 6) return false
-        game.facing = dy < 0 ? 0 : dx > 0 ? 1 : dy > 0 ? 2 : 3
-        const outcome = stepOutcome(env, predX, predY, dx, dy)
-        seq = (seq + 1) >>> 0
-        pending.push({ seq, dx, dy, at: now })
-        conn.reducers.move(dx, dy, seq)
-        const me = server.localPlayer
-        if (outcome === 'move') {
-            predX += dx
-            predY += dy
-            me?.SetTarget(predX, predY)
-            moveRepeat.fire(now)
-        } else {
-            if (outcome === 'attack') me?.Bump(dx, dy)
-            moveRepeat.fire(now, outcome === 'blocked' ? MOVE_REPEAT_MS : ACTION_REPEAT_MS)
+        if (!conn || now < nextAttackAt || inSafeZone()) return
+        const e = at ?? nearestEnemy()
+        let dir = heading
+        if (e) {
+            const t = enemyTile(e)
+            const d = Math.hypot(t.x - pos.x, t.y - pos.y)
+            if (d > 1e-3) dir = { x: (t.x - pos.x) / d, y: (t.y - pos.y) / d }
         }
-        return outcome
+        nextAttackAt = now + ACTION_REPEAT_MS
+        heading = dir
+        conn.reducers.attack(dir.x, dir.y)
+        server.localPlayer?.Bump(dir.x, dir.y)
+        // The blade's arc: a fan of strokes that fades fast
+        const base = Math.atan2(dir.y, dir.x)
+        for (let i = -3; i <= 3; i++) {
+            const a = base + (i / 3) * 1.75
+            const glyph = Math.abs(i) === 3 ? '·' : (Math.abs(Math.sin(a)) > 0.7 ? '-' : '|')
+            effects.spawn(glyph, '#e8f4ff', pos.x + Math.cos(a) * SWEEP_REACH * 0.8, pos.y + Math.sin(a) * SWEEP_REACH * 0.8, 1.1, 0.8, 180 + Math.abs(i) * 25)
+        }
+    }
+
+    function nearestEnemy(): Enemy | null {
+        let best: Enemy | null = null
+        let bestD = REACH
+        const c = tile(pos)
+        for (let y = c.y - 2; y <= c.y + 2; y++) {
+            for (let x = c.x - 2; x <= c.x + 2; x++) {
+                const e = enemyAt(x, y)
+                const d = e ? Math.hypot(x - pos.x, y - pos.y) : Infinity
+                if (e && d <= bestD) {
+                    best = e
+                    bestD = d
+                }
+            }
+        }
+        return best
+    }
+
+    function move(deltaTime: number, now: number) {
+        const conn = server.conn
+        walking = false
+        if (!conn || !placed) return
+        const map = renderer.map
+        const camera = renderer.Camera
+
+        // Keys (W A S D / arrows, Shift to sprint) or the D-pad steer relative to the camera
+        let forward = Number(held('w', 'arrowup')) - Number(held('s', 'arrowdown'))
+        let right = Number(held('d', 'arrowright')) - Number(held('a', 'arrowleft'))
+        if (!forward && !right && input.virtual) [forward, right] = input.virtual
+        let dir = walkDirection(forward, right, camera.transform.data.rotation)
+        let step = (moveSpeed(input.keys.has('shift'), camera.zoom) * deltaTime) / 1000
+
+        if (input.keys.has(' ') || input.sweeping) sweep(now) // hold Space (or the button) to keep swinging
+        if (dir) walkTo = null
+        else if (walkTo) {
+            const goal = walkTo.enemy ? enemyTile(walkTo.enemy) : walkTo
+            const stopShort = walkTo.enemy ? 1.1 : 0
+            const dx = goal.x - pos.x
+            const dy = goal.y - pos.y
+            const d = Math.hypot(dx, dy)
+            if (walkTo.enemy && !alive(walkTo.enemy)) walkTo = null
+            else if (d > stopShort + 0.02) {
+                dir = { x: dx / d, y: dy / d }
+                step = Math.min(step, d - stopShort)
+            } else if (!walkTo.enemy) walkTo = null
+            if (walkTo?.enemy && d <= REACH) sweep(now, walkTo.enemy)
+        }
+
+        if (dir) {
+            heading = { x: dir.x, y: dir.y }
+            const r = slide(pos, dir.x * step, dir.y * step, enemyAt, map.mapWidth, map.mapHeight)
+            walking = Math.abs(r.x - pos.x) + Math.abs(r.y - pos.y) > 1e-4
+            pos = { x: r.x, y: r.y }
+            if (r.hit) sweep(now, r.hit)
+            // Stuck behind something on a tap-walk: give up rather than push forever
+            if (!walking && walkTo && !walkTo.enemy) walkTo = null
+        }
+
+        // Report where the @ is a few times a second, and at once when it stops
+        const moved = Math.abs(pos.x - lastSent.x) + Math.abs(pos.y - lastSent.y) > 0.001
+        if (moved && (now - lastSendAt >= SEND_MS || !walking)) {
+            conn.reducers.moveTo(pos.x, pos.y, log.record(pos.x, pos.y), warp)
+            lastSent = { ...pos }
+            lastSendAt = now
+        }
     }
 
     // ── tap / click: walk there, or attack what's there ──
@@ -132,11 +186,7 @@ export function startGame() {
         const t = renderer.unproject(cssX, cssY)
         if (!t || !placed) return
         inspect(t.x, t.y)
-        const p = findPath(env, predX, predY, t.x, t.y)
-        if (p && p.length) {
-            path = p
-            pathTarget = t
-        }
+        walkTo = { x: t.x, y: t.y, enemy: enemyAt(t.x, t.y) ?? null }
     }
     input.onHover = (cssX, cssY) => {
         const t = renderer.unproject(cssX, cssY)
@@ -146,9 +196,7 @@ export function startGame() {
 
     input.onPress = (k, e) => {
         if (k in InputController.DIRS) {
-            // No moveRepeat.reset() here: mashing keys must not out-pace holding one.
-            path = []
-            pathTarget = null
+            walkTo = null
             return
         }
         switch (k) {
@@ -189,7 +237,7 @@ export function startGame() {
     function inspect(x: number, y: number) {
         const enemy = server.enemyAt.get(server.key(x, y))
         if (enemy) {
-            const hint = server.inSafeZone(predX, predY) ? 'leave the safe zone to fight' : 'walk into it to attack'
+            const hint = inSafeZone() ? 'leave the safe zone to fight' : 'walk into it or press Space to sweep'
             game.inspect.data = { x, y, title: enemy.name, detail: `${enemy.hp}/${enemy.maxHp} hp · ${hint}`, color: enemy.color }
             return
         }
@@ -220,28 +268,19 @@ export function startGame() {
 
     function update(deltaTime: number, now: number) {
         entityManager.UpdateAll(deltaTime)
-
-        // movement: held keys / D-pad first, then any tap-to-walk path
-        const dir = input.direction()
-        if (dir && moveRepeat.ready(now)) {
-            path = []
-            pathTarget = null
-            const g = renderer.screenDirToGrid(dir[0], dir[1])
-            if (g.dx || g.dy) step(g.dx, g.dy, now)
-        } else if (!dir && path.length && moveRepeat.ready(now)) {
-            const [dx, dy] = path[0]
-            const outcome = step(dx, dy, now)
-            if (outcome === 'move' || outcome === 'blocked') path.shift()
-            if (outcome === 'blocked') path = []
-            // keep swinging at a monster at the end of the path until it's gone
-            if (outcome === 'attack' && path.length > 1) path = []
-            if (!path.length) pathTarget = null
+        move(deltaTime, now)
+        const me = server.localPlayer
+        if (me && placed) {
+            // The local @ is drawn exactly where it is (no gliding), bobbing as it walks
+            me.target = null
+            me.transform.data.position.x = pos.x
+            me.transform.data.position.y = pos.y
+            me.lift = walking ? 0.15 * Math.abs(Math.sin(now / 75)) : 0
         }
 
         // Camera: drag / wheel / Q E R F steer it, and it follows the @ (or idles over
         // the castle while connecting). The @ carries the lantern.
         const map = renderer.map
-        const me = server.localPlayer
         const p = me && placed ? me.transform.data.position : map.spawn
         const ground = map.HeightAt(p.x, p.y)
         const camera = renderer.Camera
@@ -250,13 +289,14 @@ export function startGame() {
         renderer.lighting.lantern.position = new Vector3(p.x, p.y, ground + 1)
         renderer.sky.Advance(deltaTime, false)
 
-        game.predicted = { x: predX, y: predY }
+        game.predicted = { ...pos }
 
         renderer.entities = [...entityManager.All()]
-        const [fx, fy] = FACING[game.facing]
         renderer.markers = []
-        if (placed) renderer.markers.push({ x: predX + fx, y: predY + fy, color: '#ffd43b' })
-        if (pathTarget) renderer.markers.push({ x: pathTarget.x, y: pathTarget.y, color: '#7CFC00' })
+        // Yellow: what a sweep would aim at. Green: where a tap is walking to.
+        const target = placed && !inSafeZone() ? nearestEnemy() : null
+        if (target) renderer.markers.push({ ...tile(enemyTile(target)), color: '#ffd43b' })
+        if (walkTo) renderer.markers.push({ ...tile(walkTo.enemy ? enemyTile(walkTo.enemy) : walkTo), color: '#7CFC00' })
         input.EndFrame()
     }
 

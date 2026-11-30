@@ -33,34 +33,32 @@ import {
   type SubscriptionEventContextInterface,
 } from "@clockworklabs/spacetimedb-sdk";
 
-export type Move = {
-  dx: number,
-  dy: number,
-  seq: number,
+export type Attack = {
+  dirX: number,
+  dirY: number,
 };
 
 /**
  * A namespace for generated helper functions.
  */
-export namespace Move {
+export namespace Attack {
   /**
   * A function which returns this type represented as an AlgebraicType.
   * This function is derived from the AlgebraicType used to generate this type.
   */
   export function getTypeScriptAlgebraicType(): AlgebraicType {
     return AlgebraicType.createProductType([
-      new ProductTypeElement("dx", AlgebraicType.createI32Type()),
-      new ProductTypeElement("dy", AlgebraicType.createI32Type()),
-      new ProductTypeElement("seq", AlgebraicType.createU32Type()),
+      new ProductTypeElement("dirX", AlgebraicType.createF32Type()),
+      new ProductTypeElement("dirY", AlgebraicType.createF32Type()),
     ]);
   }
 
-  export function serialize(writer: BinaryWriter, value: Move): void {
-    Move.getTypeScriptAlgebraicType().serialize(writer, value);
+  export function serialize(writer: BinaryWriter, value: Attack): void {
+    Attack.getTypeScriptAlgebraicType().serialize(writer, value);
   }
 
-  export function deserialize(reader: BinaryReader): Move {
-    return Move.getTypeScriptAlgebraicType().deserialize(reader);
+  export function deserialize(reader: BinaryReader): Attack {
+    return Attack.getTypeScriptAlgebraicType().deserialize(reader);
   }
 
 }

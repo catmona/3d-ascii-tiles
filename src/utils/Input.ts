@@ -20,10 +20,10 @@ export class InputController {
     public pressed = new Set<string>()
     public drag = { x: 0, y: 0 } // pointer movement this frame while dragging
     public wheel = 0 // scroll this frame
-    /** Direction keys in press order; the most recent one wins. */
-    public dirStack: string[] = []
     /** On-screen D-pad direction [forward, right], or null. */
     public virtual: [number, number] | null = null
+    /** The on-screen sweep button is held. */
+    public sweeping = false
 
     public onPress: ((key: string, e: KeyboardEvent) => void) | null = null
     public onTap: ((cssX: number, cssY: number) => void) | null = null
@@ -55,7 +55,6 @@ export class InputController {
             this.held.set(e.code, k)
             this.keys.add(k)
             this.pressed.add(k)
-            if (k in InputController.DIRS) this.dirStack.push(k)
             this.onPress?.(k, e)
         })
         window.addEventListener('keyup', (e) => {
@@ -132,23 +131,11 @@ export class InputController {
 
     private release(k: string) {
         this.keys.delete(k)
-        const i = this.dirStack.indexOf(k)
-        if (i >= 0) this.dirStack.splice(i, 1)
     }
 
     private clear() {
         this.held.clear()
         this.keys.clear()
-        this.dirStack.length = 0
-    }
-
-    /** [forward, right] intent from keys or the D-pad. */
-    public direction(): [number, number] | null {
-        for (let i = this.dirStack.length - 1; i >= 0; i--) {
-            const k = this.dirStack[i]
-            if (this.keys.has(k)) return InputController.DIRS[k]
-        }
-        return this.virtual
     }
 
     public EndFrame() {
