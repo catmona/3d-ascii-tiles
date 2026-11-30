@@ -1569,7 +1569,7 @@ export class Renderer {
             const size = SPRITE_SIZE * fx.scale * (age < 0.1 ? 0.6 + age * 4 : 1)
             const fade = age < 0.7 ? 1 : 1 - (age - 0.7) / 0.3
             const w = size * 0.6
-            const z = this.map.HeightAt(fx.x, fx.y) + 0.3 + fx.z + age * 2.2
+            const z = this.map.HeightAt(fx.x, fx.y) + 0.3 + fx.z + age * fx.rise
             const start = fx.drift * age - ((fx.text.length - 1) * w) / 2
             for (let i = 0; i < fx.text.length; i++) {
                 const char = fx.text[i]

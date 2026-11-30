@@ -181,6 +181,26 @@ export function startGame() {
         }
     }
 
+    // ── footfalls: a puff of dust behind the @ (a ripple in water), quicker at a sprint ──
+    let nextStepAt = 0
+    function footfall(now: number) {
+        if (!walking || now < nextStepAt) return
+        const sprint = input.keys.has('shift')
+        nextStepAt = now + (sprint ? 90 : 190)
+        const t = tile(pos)
+        const wet = renderer.map.map[t.y]?.[t.x]?.liquid
+        // Effects shine by their own colour, so dim the dust as the sun goes down
+        const light = 0.45 + 0.55 * Math.min(1, Math.max(0, renderer.sky.sun[2] * 4))
+        const tone = (v: number) => Math.round(v * light).toString(16).padStart(2, '0')
+        const color = wet ? '#9ccfee' : `#${tone(0xb8)}${tone(0xab)}${tone(0x8e)}`
+        for (let i = sprint ? 2 : 1; i > 0; i--) {
+            const x = pos.x - heading.x * 0.4 + (Math.random() - 0.5) * 0.5
+            const y = pos.y - heading.y * 0.4 + (Math.random() - 0.5) * 0.5
+            const char = wet ? '~' : Math.random() < 0.6 ? '·' : '.'
+            effects.spawn(char, color, x, y, -0.2, wet ? 0.7 : 0.55, wet ? 520 : 380, wet ? 0 : 0.45)
+        }
+    }
+
     // ── tap / click: walk there, or attack what's there ──
     input.onTap = (cssX, cssY) => {
         const t = renderer.unproject(cssX, cssY)
@@ -269,6 +289,7 @@ export function startGame() {
     function update(deltaTime: number, now: number) {
         entityManager.UpdateAll(deltaTime)
         move(deltaTime, now)
+        footfall(now)
         const me = server.localPlayer
         if (me && placed) {
             // The local @ is drawn exactly where it is (no gliding), bobbing as it walks
