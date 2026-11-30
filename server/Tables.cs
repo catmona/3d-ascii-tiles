@@ -115,6 +115,12 @@ public static partial class Module
         [PrimaryKey, AutoInc]
         public ulong Id;
         public byte Kind;
+        /// <summary>
+        /// Indexed so the tick and sweeps read only the columns near a player, not all 400 rows.
+        /// One range seek per player beats a seek per column: each seek costs about as much as
+        /// decoding a hundred rows.
+        /// </summary>
+        [SpacetimeDB.Index.BTree]
         public int X;
         public int Y;
         public int Hp;
@@ -150,6 +156,66 @@ public static partial class Module
         /// <summary>Who caused it (player identity hex) or empty.</summary>
         public string Source = "";
         public Timestamp At;
+    }
+
+    // ───────────────────────────── director (Director.cs) ─────────────────────────────
+    // New tables only, each created on first use (Init never runs on the live database).
+    // Columns can't be added later without a wipe, so these carry the Phase 1 fields already.
+
+    /// <summary>Single row: the director's clocks.</summary>
+    [Table(Name = "director_state")]
+    public partial class DirectorState
+    {
+        [PrimaryKey]
+        public uint Id;
+        /// <summary>Wall clock: WorldTick runs a pass when 60 s have passed since this.</summary>
+        public long LastPassMicros;
+        /// <summary>Online world-time: advances only while someone is online. Every director timer uses it.</summary>
+        public long OnlineWorldMicros;
+        /// <summary>Online world-time when the next Champion Hunt may start (Phase 1).</summary>
+        public long NextChampionAt;
+    }
+
+    /// <summary>One row per region (<see cref="RegionId"/>), updated at most once a pass.</summary>
+    [Table(Name = "region", Public = true)]
+    public partial class Region
+    {
+        [PrimaryKey]
+        public byte Id;
+        public string Name = "";
+        /// <summary>0 to 1000: neglect raises it, hunting lowers it.</summary>
+        public int Pressure;
+        /// <summary><see cref="RegionStage"/>.</summary>
+        public byte Stage;
+        /// <summary>Online world-time the region entered its stage.</summary>
+        public long StageSinceWorld;
+        /// <summary>Why the last stage change happened, in words: the chronicle line.</summary>
+        public string Cause = "";
+        public int KillsInStage;
+        public int DeathsInStage;
+    }
+
+    /// <summary>Private hot counters, bumped by kills and deaths and folded into <see cref="Region"/> each pass.</summary>
+    [Table(Name = "region_tally")]
+    public partial class RegionTally
+    {
+        [PrimaryKey]
+        public byte RegionId;
+        public int Kills;
+        public int Deaths;
+        /// <summary>Online world-time a player was last seen here (0 until the first pass stamps it).</summary>
+        public long LastVisitWorld;
+    }
+
+    /// <summary>What changed in the world and why, newest 100 kept.</summary>
+    [Table(Name = "chronicle", Public = true)]
+    public partial class Chronicle
+    {
+        [PrimaryKey, AutoInc]
+        public ulong Id;
+        public long AtMicros;
+        public byte RegionId;
+        public string Text = "";
     }
 
     // ───────────────────────────── chat ─────────────────────────────

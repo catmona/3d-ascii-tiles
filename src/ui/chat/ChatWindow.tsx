@@ -4,6 +4,7 @@ import ChatPanel from './ChatPanel'
 import { server } from '../../net/Server'
 import { game } from '../../core/Game'
 import { useSignal } from '../useSignal'
+import { PRESSURE_MAX, REGION_NAMES, STAGE_NAMES, regionAt } from '../../data/regions'
 import type { MsgChannel } from '../../module_bindings'
 
 export type PrettyMessage = {
@@ -16,7 +17,7 @@ export type PrettyMessage = {
 
 const HELP = [
     '/nick <name> · /color #rrggbb · /me <action>',
-    '/roll [sides] · /who',
+    '/roll [sides] · /who · /region',
 ]
 
 export default function ChatWindow() {
@@ -47,6 +48,12 @@ export default function ChatWindow() {
         else if (cmd === '/who') {
             const online = [...players.values()].filter((p) => p.online)
             say(`${online.length} online: ${online.map((p) => p.name).join(', ')}`)
+        } else if (cmd === '/region') {
+            const me = server.me.data
+            if (!me) return
+            const id = regionAt(me.x, me.y)
+            const r = server.regions.data.get(id)
+            say(r ? `${REGION_NAMES[id]}: ${STAGE_NAMES[r.stage]}, pressure ${r.pressure}/${PRESSURE_MAX}. ${r.cause || 'Nothing has changed here yet.'}` : `${REGION_NAMES[id]}: the director hasn't looked here yet.`)
         } else server.conn?.reducers.sendMessage(text)
     }
 

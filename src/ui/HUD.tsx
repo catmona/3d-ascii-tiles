@@ -4,6 +4,7 @@ import { formatClock, partOfDay } from '../render/Sky'
 import { FPS, game } from '../core/Game'
 import { server } from '../net/Server'
 import { useSignal } from './useSignal'
+import { PRESSURE_MAX, REGION_NAMES, STAGE_COLORS, STAGE_NAMES, regionAt } from '../data/regions'
 
 function xpForNext(level: number) {
     return 10 + level * level * 6
@@ -17,6 +18,48 @@ function Bar({ value, max, color, label }: { value: number; max: number; color: 
             <div className="h-full transition-[width] duration-200" style={{ width: `${f * 100}%`, background: color }} />
             <div className="absolute inset-0 flex items-center justify-center text-[11px] leading-none text-white [text-shadow:0_1px_2px_#000]">{label}</div>
         </div>
+    )
+}
+
+/** Where you are: the director's region, its stage and pressure (the server sends them once a minute). */
+function RegionLine({ x, y }: { x: number; y: number }) {
+    const regions = useSignal(server.regions)
+    const id = regionAt(x, y)
+    const r = regions.get(id)
+    return (
+        <div className="mt-1 flex items-baseline justify-between gap-2 text-xs" title={r?.cause || 'Nothing has changed here yet.'}>
+            <span className="truncate text-white/70">{REGION_NAMES[id]}</span>
+            {r && (
+                <span className="shrink-0">
+                    <span style={{ color: STAGE_COLORS[r.stage] }}>{STAGE_NAMES[r.stage]}</span>
+                    <span className="text-white/30">
+                        {' '}
+                        {r.pressure}/{PRESSURE_MAX}
+                    </span>
+                </span>
+            )}
+        </div>
+    )
+}
+
+/** The director's chronicle, newest first: a few lines, or more when opened. */
+function ChronicleList() {
+    const chronicle = useSignal(server.chronicle)
+    const [open, setOpen] = useState(false)
+    if (chronicle.length === 0) return null
+    const lines = chronicle.slice(open ? -12 : -3).reverse()
+    return (
+        <button className="panel pointer-events-auto block w-[13.5rem] p-2 text-left sm:w-60" onClick={() => setOpen((o) => !o)} aria-label="Chronicle">
+            <div className="panel-title mb-1 flex justify-between text-xs">
+                <span>┤ chronicle ├</span>
+                <span className="text-white/40">{open ? '−' : '+'}</span>
+            </div>
+            <ul className="space-y-1 text-[11px] leading-4 text-white/70">
+                {lines.map((c) => (
+                    <li key={c.id.toString()}>{c.text}</li>
+                ))}
+            </ul>
+        </button>
     )
 }
 
@@ -82,6 +125,7 @@ export default function HUD() {
                         <Bar value={me.hp} max={me.maxHp} color={me.hp / me.maxHp > 0.5 ? '#2e8b57' : me.hp / me.maxHp > 0.25 ? '#b8860b' : '#b22222'} label={`${me.hp}/${me.maxHp} hp`} />
                         <Bar value={me.xp} max={xpForNext(me.level)} color="#5b4fbf" label={`${me.xp}/${xpForNext(me.level)} xp`} />
                     </div>
+                    <RegionLine x={me.x} y={me.y} />
                     <div className="mt-1.5 grid grid-cols-3 gap-1 text-center text-xs">
                         <span title="gold" className="bg-black/50 py-0.5">
                             <span className="text-yellow-300">$</span>
@@ -98,6 +142,7 @@ export default function HUD() {
                     </div>
                 </div>
             )}
+            {me && <ChronicleList />}
             <Debug />
         </div>
     )

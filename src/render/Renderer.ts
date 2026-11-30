@@ -1596,7 +1596,8 @@ export class Renderer {
         this.updateFrame()
         this.lighting.Update(
             this.frame.time,
-            this.Camera.transform.data.position
+            this.Camera.transform.data.position,
+            Array.from(this.entities, (e) => e.transform.data.position)
         )
         let calls = this.drawShadows()
         this.regl.clear({ color: [...this.sky.palette.backdrop, 1], depth: 1 })

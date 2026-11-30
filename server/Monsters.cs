@@ -54,7 +54,8 @@ public static partial class Module
             int x = ctx.Rng.Next(Math.Max(2, cfg.SpawnX - MonsterRange), Math.Min(WorldWidth - 2, cfg.SpawnX + MonsterRange));
             int y = ctx.Rng.Next(Math.Max(2, cfg.SpawnY - MonsterRange), Math.Min(WorldHeight - 2, cfg.SpawnY + MonsterRange));
             if (Math.Max(Math.Abs(x - cfg.SpawnX), Math.Abs(y - cfg.SpawnY)) <= cfg.SafeRadius + 6) continue;
-            if (occupied.Contains(Key(x, y))) continue;
+            // `occupied` only holds the monsters near players (and offline players), so ask the index too.
+            if (occupied.Contains(Key(x, y)) || MonsterAt(ctx, x, y)) continue;
             bool nearPlayer = false;
             foreach (var p in players)
                 if (Math.Abs(p.X - x) + Math.Abs(p.Y - y) < 14) { nearPlayer = true; break; }
@@ -79,6 +80,14 @@ public static partial class Module
     }
 
     public static long Key(int x, int y) => ((long)y << 20) | (uint)x;
+
+    /// <summary>Whether a monster stands on (x, y): one index seek, about one row read.</summary>
+    static bool MonsterAt(ReducerContext ctx, int x, int y)
+    {
+        foreach (var m in ctx.Db.monster.X.Filter(x))
+            if (m.Y == y) return true;
+        return false;
+    }
 
     static readonly int[] DX = { 0, 1, 0, -1 };
     static readonly int[] DY = { -1, 0, 1, 0 };
