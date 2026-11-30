@@ -35,16 +35,25 @@ public static partial class Module
         var none = new List<Player>();
         for (int i = 0; i < MonsterTarget; i++) TrySpawnMonster(ctx, cfg, occupied, none);
 
+        WakeWorld(ctx);
+        Log.Info($"World created with map seed {WorldSeed}");
+    }
+
+    /// <summary>Start the world tick if it isn't running (it stops itself when nobody is online).</summary>
+    static void WakeWorld(ReducerContext ctx)
+    {
+        foreach (var _ in ctx.Db.tick_schedule.Iter()) return;
         ctx.Db.tick_schedule.Insert(new TickSchedule
         {
             ScheduledAt = new ScheduleAt.Interval(TimeSpan.FromMilliseconds(TickMillis)),
         });
-        Log.Info($"World created with map seed {WorldSeed}");
+        Log.Info("Someone arrived: the world wakes.");
     }
 
     [Reducer(ReducerKind.ClientConnected)]
     public static void ClientConnected(ReducerContext ctx)
     {
+        WakeWorld(ctx);
         var cfg = SyncWorldConfig(ctx);
         var p = ctx.Db.player.Identity.Find(ctx.Sender);
         if (p is not null)

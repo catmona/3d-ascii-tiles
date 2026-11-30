@@ -10,6 +10,22 @@ public static partial class Module
     {
         if (ctx.Sender != ctx.Identity) throw new Exception("The world turns on its own.");
 
+        // Nobody here: the world sleeps. Ticking an empty world spent ~80 TeV an hour on Maincloud
+        // (most of it reading all the monsters), so the tick cancels itself and ClientConnected
+        // restarts it. A sleeping database also lets Maincloud pause it after a week of quiet.
+        bool anyoneOnline = false;
+        foreach (var p in ctx.Db.player.Iter())
+            if (p.Online) { anyoneOnline = true; break; }
+        if (!anyoneOnline)
+        {
+            var schedules = new List<TickSchedule>(ctx.Db.tick_schedule.Iter());
+            foreach (var s in schedules) ctx.Db.tick_schedule.ScheduledId.Delete(s.ScheduledId);
+            var fx = new List<Fx>(ctx.Db.fx.Iter());
+            foreach (var f in fx) ctx.Db.fx.Id.Delete(f.Id);
+            Log.Info("Nobody online: the world sleeps.");
+            return;
+        }
+
         var clock = ctx.Db.world_clock.Id.Find(0) ?? ctx.Db.world_clock.Insert(new WorldClock { Id = 0 });
         clock.Ticks++;
         ctx.Db.world_clock.Id.Update(clock);
